@@ -75,6 +75,33 @@ nav a:hover,
     color: #c9b3ff;        /* violet clair, lisible sur le bleu nuit */
 }
 
+/* ===== Barre d'administration (visible seulement par Fatou) ===== */
+.barre-admin {
+    background: var(--accent);
+    color: white;
+    padding: 0.4rem 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    font-size: 0.9rem;
+}
+
+.barre-admin a {
+    color: white;
+    text-decoration: none;
+}
+
+.barre-admin nav a:hover,
+.barre-admin .lien-bouton:hover {
+    color: white;
+}
+
+.titre-admin {
+    font-weight: bold;
+}
+
 /* ===== Page d'accueil ===== */
 .bienvenue {
     text-align: center;

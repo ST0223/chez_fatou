@@ -491,8 +491,18 @@ def confirmation_reservation():
 
 # ===== Connexion / déconnexion =====
 
-@app.route("/connexion", methods=["GET", "POST"])
+@app.route("/admin")
+def admin():
+    # Porte d'entrée de Fatou : http://.../admin
+    if "utilisateur" in session:
+        return redirect(url_for("liste_commandes"))
+    return redirect(url_for("se_connecter"))
+
+@app.route("/admin/connexion", methods=["GET", "POST"])
 def se_connecter():
+    if "utilisateur" in session:
+        return redirect(url_for("liste_commandes"))
+
     erreur = None
     identifiant = ""
 
@@ -514,7 +524,7 @@ def se_connecter():
                 session.clear()
                 session["utilisateur"] = utilisateur["identifiant"]
                 flash(f"Bienvenue, {utilisateur['identifiant']} !")
-                return redirect(url_for("gestion_plats"))
+                return redirect(url_for("liste_commandes"))
 
             echecs.append(datetime.now())
             erreur = "Identifiant ou mot de passe incorrect."
@@ -522,15 +532,15 @@ def se_connecter():
 
     return render_template("connexion.html", erreur=erreur, identifiant=identifiant)
 
-@app.route("/deconnexion", methods=["POST"])
+@app.route("/admin/deconnexion", methods=["POST"])
 def se_deconnecter():
     session.clear()
     flash("Vous êtes déconnecté.")
-    return redirect(url_for("accueil"))
+    return redirect(url_for("se_connecter"))
 
 # ===== Gestion des commandes (réservée) =====
 
-@app.route("/commandes")
+@app.route("/admin/commandes")
 @connexion_requise
 def liste_commandes():
     vue = request.args.get("vue", "en_cours")
@@ -538,7 +548,7 @@ def liste_commandes():
         vue = "en_cours"
     return render_template("commandes.html", commandes=lire_commandes(vue), vue=vue, statuts=STATUTS)
 
-@app.route("/commandes/<int:id_commande>/statut", methods=["POST"])
+@app.route("/admin/commandes/<int:id_commande>/statut", methods=["POST"])
 @connexion_requise
 def changer_statut(id_commande):
     statut = request.form.get("statut", "")
@@ -552,7 +562,7 @@ def changer_statut(id_commande):
 
 # ===== Gestion des réservations (réservée) =====
 
-@app.route("/reservations")
+@app.route("/admin/reservations")
 @connexion_requise
 def liste_reservations():
     vue = request.args.get("vue", "a_venir")
@@ -563,7 +573,7 @@ def liste_reservations():
         vue=vue, statuts=STATUTS_RESERVATION, capacite=CAPACITE_PAR_CRENEAU,
     )
 
-@app.route("/reservations/<int:id_reservation>/statut", methods=["POST"])
+@app.route("/admin/reservations/<int:id_reservation>/statut", methods=["POST"])
 @connexion_requise
 def changer_statut_reservation(id_reservation):
     statut = request.form.get("statut", "")
@@ -577,12 +587,12 @@ def changer_statut_reservation(id_reservation):
 
 # ===== Gestion des plats (réservée) =====
 
-@app.route("/plats")
+@app.route("/admin/plats")
 @connexion_requise
 def gestion_plats():
     return render_template("gestion_plats.html", plats=lire_plats())
 
-@app.route("/plats/ajouter", methods=["GET", "POST"])
+@app.route("/admin/plats/ajouter", methods=["GET", "POST"])
 @connexion_requise
 def ajouter_plat():
     erreurs = []
@@ -602,7 +612,7 @@ def ajouter_plat():
     return render_template("formulaire_plat.html", titre="Ajouter un plat",
                            bouton="Ajouter au menu", erreurs=erreurs, nom=nom, prix=prix)
 
-@app.route("/plats/<int:id_plat>/modifier", methods=["GET", "POST"])
+@app.route("/admin/plats/<int:id_plat>/modifier", methods=["GET", "POST"])
 @connexion_requise
 def modifier_plat(id_plat):
     plat = lire_plat(id_plat)
@@ -626,7 +636,7 @@ def modifier_plat(id_plat):
     return render_template("formulaire_plat.html", titre="Modifier un plat",
                            bouton="Enregistrer", erreurs=erreurs, nom=nom, prix=prix)
 
-@app.route("/plats/<int:id_plat>/supprimer", methods=["GET", "POST"])
+@app.route("/admin/plats/<int:id_plat>/supprimer", methods=["GET", "POST"])
 @connexion_requise
 def supprimer_plat(id_plat):
     plat = lire_plat(id_plat)
@@ -662,5 +672,16 @@ def erreur_serveur(erreur):
                            texte="Une erreur est survenue. Réessayez dans un instant."), 500
 
 if __name__ == "__main__":
+    import socket
+    import sys
+
+    # Sécurité : refuser de lancer un 2e serveur si le port 5000 est déjà occupé.
+    # (WERKZEUG_RUN_MAIN existe seulement quand le mode debug relance le serveur lui-même.)
+    if not os.environ.get("WERKZEUG_RUN_MAIN"):
+        with socket.socket() as test:
+            if test.connect_ex(("127.0.0.1", 5000)) == 0:
+                sys.exit("⚠️  Un serveur tourne déjà sur le port 5000. "
+                         "Faites Ctrl+C dans le terminal « serveur » avant d'en relancer un.")
+
     # Le mode debug ne s'active QUE si FLASK_DEBUG=1 dans .env (jamais en ligne)
     app.run(debug=os.getenv("FLASK_DEBUG") == "1")
