@@ -1,0 +1,113 @@
+/* ===== Couleurs du restaurant (modifiables ici, une seule fois) ===== */
+:root {
+    --terre: #b5452b;      /* rouge terre cuite : titres, en-tête */
+    --ocre: #e0a33a;       /* jaune ocre : accents, bouton */
+    --creme: #fdf6ec;      /* crème : fond de page */
+    --texte: #2b2118;      /* brun très foncé : texte */
+}
+
+/* ===== Base ===== */
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    font-family: Georgia, "Times New Roman", serif;
+    background: var(--creme);
+    color: var(--texte);
+    line-height: 1.6;
+}
+
+main {
+    max-width: 700px;
+    margin: 0 auto;
+    padding: 2rem 1rem;
+}
+
+h1 {
+    color: var(--terre);
+    text-align: center;
+}
+
+/* ===== En-tête et navigation ===== */
+header {
+    background: var(--terre);
+    padding: 1rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+}
+
+header a {
+    color: white;
+    text-decoration: none;
+}
+
+.logo {
+    font-size: 1.5rem;
+    font-weight: bold;
+}
+
+nav a {
+    margin-left: 1rem;
+}
+
+nav a:hover {
+    color: var(--ocre);
+}
+
+/* ===== Page d'accueil ===== */
+.bienvenue {
+    text-align: center;
+    padding: 3rem 0;
+}
+
+.bouton {
+    display: inline-block;
+    background: var(--ocre);
+    color: var(--texte);
+    padding: 0.75rem 1.5rem;
+    border-radius: 2rem;
+    text-decoration: none;
+    font-weight: bold;
+}
+
+.bouton:hover {
+    background: var(--terre);
+    color: white;
+}
+
+/* ===== Menu façon carte de restaurant ===== */
+.menu {
+    list-style: none;
+    padding: 0;
+}
+
+.menu li {
+    display: flex;
+    align-items: baseline;
+    padding: 0.75rem 0;
+    font-size: 1.15rem;
+}
+
+.pointilles {
+    flex: 1;
+    border-bottom: 2px dotted var(--ocre);
+    margin: 0 0.5rem;
+}
+
+.prix {
+    font-weight: bold;
+    color: var(--terre);
+}
+
+/* ===== Pied de page ===== */
+footer {
+    text-align: center;
+    padding: 1rem;
+    color: #8a7a6a;
+    font-size: 0.9rem;
+}

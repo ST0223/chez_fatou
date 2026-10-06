@@ -13,7 +13,7 @@ def lire_plats():
 
 @app.route("/")
 def accueil():
-    return "Bienvenue Chez Fatou ! La cuisine est ouverte."
+    return render_template("accueil.html")
 
 @app.route("/menu")
 def menu():

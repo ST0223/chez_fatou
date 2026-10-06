@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+
+{% block contenu %}
+    <section class="bienvenue">
+        <h1>Bienvenue Chez Fatou !</h1>
+        <p>La cuisine est ouverte.</p>
+        <a class="bouton" href="{{ url_for('menu') }}">Voir le menu</a>
+    </section>
+{% endblock %}

@@ -1,16 +1,16 @@
-<!DOCTYPE html>
-<html lang="fr">
-<head>
-    <meta charset="UTF-8">
-    <title>Chez Fatou</title>
-</head>
-<body>
-    <h1>Chez Fatou</h1>
-    <h2>Notre menu</h2>
-    <ul>
+{% extends "base.html" %}
+
+{% block titre %}Menu · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Notre menu</h1>
+    <ul class="menu">
         {% for plat in plats %}
-            <li>{{ plat["nom"] }} : {{ plat["prix"] }} FCFA</li>
+            <li>
+                <span class="nom">{{ plat["nom"] }}</span>
+                <span class="pointilles"></span>
+                <span class="prix">{{ plat["prix"] }} FCFA</span>
+            </li>
         {% endfor %}
     </ul>
-</body>
-</html>
+{% endblock %}
