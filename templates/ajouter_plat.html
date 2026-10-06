@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block titre %}Ajouter un plat · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Ajouter un plat</h1>
+
+    {% for erreur in erreurs %}
+        <p class="message erreur">{{ erreur }}</p>
+    {% endfor %}
+
+    <form method="post" class="formulaire">
+        <label for="nom">Nom du plat</label>
+        <input type="text" id="nom" name="nom" value="{{ nom }}" maxlength="100" required>
+
+        <label for="prix">Prix (FCFA)</label>
+        <input type="number" id="prix" name="prix" value="{{ prix }}" min="1" step="1" required>
+
+        <button type="submit" class="bouton">Ajouter au menu</button>
+    </form>
+{% endblock %}
