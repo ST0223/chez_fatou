@@ -1,4 +1,5 @@
 import os
+from datetime import date, datetime, timedelta
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, abort, session
 from werkzeug.security import check_password_hash
@@ -21,6 +22,51 @@ VUES = {
     "livrees": "c.statut = 'livree'",
     "toutes": "1 = 1",
 }
+
+# ===== Réglages des réservations (modifiables) =====
+
+# Jours d'ouverture : 0 = lundi, 1 = mardi, ... 6 = dimanche
+JOURS_OUVERTS = {1, 2, 3, 4, 5, 6}
+# Heures d'arrivée proposées aux clients
+CRENEAUX = [
+    "12:00", "12:30", "13:00", "13:30", "14:00", "14:30",
+    "19:00", "19:30", "20:00", "20:30", "21:00", "21:30", "22:00",
+]
+# Texte affiché aux clients : à mettre à jour si vous changez les réglages ci-dessus
+TEXTE_HORAIRES = "du mardi au dimanche, arrivées de 12h à 14h30 et de 19h à 22h"
+CAPACITE_PAR_CRENEAU = 30      # nombre de couverts par créneau
+MAX_PERSONNES = 10             # au-delà, le client doit appeler
+JOURS_A_L_AVANCE = 30          # on ne réserve pas plus loin que ça
+
+STATUTS_RESERVATION = {
+    "en_attente": "En attente",
+    "confirmee": "Confirmée",
+    "annulee": "Annulée",
+}
+
+# Onglets de la page Réservations : nom → (condition SQL, ordre de tri)
+VUES_RESERVATIONS = {
+    "a_venir": ("date_reservation >= CURDATE() AND statut <> 'annulee'", "date_reservation, heure"),
+    "passees": ("date_reservation < CURDATE() AND statut <> 'annulee'", "date_reservation DESC, heure DESC"),
+    "annulees": ("statut = 'annulee'", "date_reservation DESC, heure DESC"),
+}
+
+NOMS_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+
+# ===== Filtres pour les modèles HTML =====
+
+@app.template_filter("date_fr")
+def date_fr(valeur):
+    return f"{NOMS_JOURS[valeur.weekday()]} {valeur.strftime('%d/%m/%Y')}"
+
+@app.template_filter("heure")
+def format_heure(valeur):
+    # MySQL renvoie les heures sous forme de durée (timedelta), les réglages sous forme de texte "20:00"
+    if isinstance(valeur, timedelta):
+        minutes = int(valeur.total_seconds()) // 60
+        return f"{minutes // 60}h{minutes % 60:02d}"
+    heures, minutes = valeur.split(":")
+    return f"{int(heures)}h{minutes}"
 
 # ===== Accès à la base de données =====
 
@@ -140,6 +186,89 @@ def changer_statut_en_base(id_commande, statut):
     connexion.close()
     return trouvee
 
+def enregistrer_reservation(reservation):
+    """Enregistre la réservation s'il reste assez de places.
+    Renvoie (id de la réservation, None) ou (None, nombre de places restantes)."""
+    connexion = connecter()
+    try:
+        curseur = connexion.cursor()
+        # FOR UPDATE verrouille ce créneau jusqu'au commit : deux clients
+        # qui réservent au même moment ne peuvent pas prendre les mêmes places.
+        curseur.execute(
+            """
+            SELECT COALESCE(SUM(personnes), 0) FROM reservations
+            WHERE date_reservation = %s AND heure = %s AND statut <> 'annulee'
+            FOR UPDATE
+            """,
+            (reservation["date_reservation"], reservation["heure"]),
+        )
+        places_restantes = CAPACITE_PAR_CRENEAU - int(curseur.fetchone()[0])
+
+        if reservation["personnes"] > places_restantes:
+            connexion.rollback()
+            return None, max(places_restantes, 0)
+
+        curseur.execute(
+            """
+            INSERT INTO reservations (nom_client, telephone, date_reservation, heure, personnes, message)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            """,
+            (reservation["nom_client"], reservation["telephone"], reservation["date_reservation"],
+             reservation["heure"], reservation["personnes"], reservation["message"]),
+        )
+        id_reservation = curseur.lastrowid
+        connexion.commit()
+        return id_reservation, None
+    except Exception:
+        connexion.rollback()
+        raise
+    finally:
+        connexion.close()
+
+def lire_reservation(id_reservation):
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute("SELECT * FROM reservations WHERE id = %s", (id_reservation,))
+    reservation = curseur.fetchone()
+    connexion.close()
+    return reservation
+
+def lire_reservations(vue):
+    condition, ordre = VUES_RESERVATIONS[vue]
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute(f"SELECT * FROM reservations WHERE {condition} ORDER BY {ordre}")
+    reservations = curseur.fetchall()
+    connexion.close()
+    return reservations
+
+def lire_remplissage():
+    """Nombre de couverts réservés pour chacun des prochains créneaux."""
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute("""
+        SELECT date_reservation, heure, SUM(personnes) AS couverts, COUNT(*) AS tables_reservees
+        FROM reservations
+        WHERE date_reservation >= CURDATE() AND statut <> 'annulee'
+        GROUP BY date_reservation, heure
+        ORDER BY date_reservation, heure
+        LIMIT 10
+    """)
+    remplissage = curseur.fetchall()
+    connexion.close()
+    return remplissage
+
+def changer_statut_reservation_en_base(id_reservation, statut):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT id FROM reservations WHERE id = %s", (id_reservation,))
+    trouvee = curseur.fetchone() is not None
+    if trouvee:
+        curseur.execute("UPDATE reservations SET statut = %s WHERE id = %s", (statut, id_reservation))
+        connexion.commit()
+    connexion.close()
+    return trouvee
+
 def lire_utilisateur(identifiant):
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
@@ -171,6 +300,13 @@ def valider_plat(nom, prix):
         erreurs.append("Le prix doit être un nombre entier supérieur à 0.")
     return erreurs
 
+def nom_valide(nom):
+    return 0 < len(nom) <= 100
+
+def telephone_valide(telephone):
+    chiffres = telephone.replace(" ", "").replace("-", "").replace(".", "").removeprefix("+")
+    return chiffres.isdigit() and 8 <= len(chiffres) <= 15
+
 def valider_commande(formulaire, plats):
     erreurs = []
 
@@ -187,12 +323,11 @@ def valider_commande(formulaire, plats):
 
     # Les coordonnées
     nom_client = formulaire.get("nom_client", "").strip()
-    if not nom_client or len(nom_client) > 100:
+    if not nom_valide(nom_client):
         erreurs.append("Indiquez votre nom (100 caractères maximum).")
 
     telephone = formulaire.get("telephone", "").strip()
-    chiffres = telephone.replace(" ", "").replace("-", "").replace(".", "").removeprefix("+")
-    if not chiffres.isdigit() or not 8 <= len(chiffres) <= 15:
+    if not telephone_valide(telephone):
         erreurs.append("Indiquez un numéro de téléphone valide.")
 
     mode = formulaire.get("mode", "")
@@ -214,6 +349,58 @@ def valider_commande(formulaire, plats):
         "total": sum(ligne["plat"]["prix"] * ligne["quantite"] for ligne in lignes),
     }
     return erreurs, commande, lignes
+
+def valider_reservation(formulaire):
+    erreurs = []
+    aujourd_hui = date.today()
+
+    # La date : le champ HTML envoie le format "2026-10-14"
+    jour = None
+    try:
+        jour = date.fromisoformat(formulaire.get("date_reservation", ""))
+    except ValueError:
+        erreurs.append("Choisissez une date valide.")
+    if jour:
+        if jour < aujourd_hui:
+            erreurs.append("Cette date est déjà passée.")
+        elif jour > aujourd_hui + timedelta(days=JOURS_A_L_AVANCE):
+            erreurs.append(f"On ne peut réserver que {JOURS_A_L_AVANCE} jours à l'avance.")
+        elif jour.weekday() not in JOURS_OUVERTS:
+            erreurs.append(f"Le restaurant est fermé le {NOMS_JOURS[jour.weekday()]}.")
+
+    # L'heure : uniquement un des créneaux prévus, et pas déjà passé aujourd'hui
+    heure = formulaire.get("heure", "")
+    if heure not in CRENEAUX:
+        erreurs.append("Choisissez un horaire dans la liste.")
+    elif jour == aujourd_hui and heure <= datetime.now().strftime("%H:%M"):
+        erreurs.append("Cet horaire est déjà passé aujourd'hui.")
+
+    personnes = formulaire.get("personnes", "").strip()
+    if not personnes.isdigit() or not 1 <= int(personnes) <= MAX_PERSONNES:
+        erreurs.append(f"Le nombre de personnes doit être entre 1 et {MAX_PERSONNES}. "
+                       "Pour un groupe plus grand, appelez-nous.")
+
+    nom_client = formulaire.get("nom_client", "").strip()
+    if not nom_valide(nom_client):
+        erreurs.append("Indiquez votre nom (100 caractères maximum).")
+
+    telephone = formulaire.get("telephone", "").strip()
+    if not telephone_valide(telephone):
+        erreurs.append("Indiquez un numéro de téléphone valide.")
+
+    message = formulaire.get("message", "").strip()
+    if len(message) > 255:
+        erreurs.append("Le message ne doit pas dépasser 255 caractères.")
+
+    reservation = {
+        "nom_client": nom_client,
+        "telephone": telephone,
+        "date_reservation": jour,
+        "heure": heure,
+        "personnes": int(personnes) if personnes.isdigit() else 0,
+        "message": message or None,
+    }
+    return erreurs, reservation
 
 # ===== Pages publiques =====
 
@@ -248,6 +435,41 @@ def confirmation_commande():
     if commande is None:
         abort(404)
     return render_template("confirmation_commande.html", commande=commande, lignes=lignes)
+
+@app.route("/reserver", methods=["GET", "POST"])
+def reserver():
+    erreurs = []
+
+    if request.method == "POST":
+        erreurs, reservation = valider_reservation(request.form)
+        if not erreurs:
+            id_reservation, places_restantes = enregistrer_reservation(reservation)
+            if id_reservation:
+                session["derniere_reservation"] = id_reservation
+                return redirect(url_for("confirmation_reservation"))
+            if places_restantes == 0:
+                erreurs.append("Ce créneau est complet. Choisissez un autre horaire.")
+            else:
+                erreurs.append(f"Il ne reste que {places_restantes} place(s) sur ce créneau.")
+
+    aujourd_hui = date.today()
+    return render_template(
+        "reserver.html", erreurs=erreurs, formulaire=request.form,
+        creneaux=CRENEAUX, texte_horaires=TEXTE_HORAIRES, max_personnes=MAX_PERSONNES,
+        date_min=aujourd_hui.isoformat(),
+        date_max=(aujourd_hui + timedelta(days=JOURS_A_L_AVANCE)).isoformat(),
+    )
+
+@app.route("/reservation/confirmation")
+def confirmation_reservation():
+    id_reservation = session.get("derniere_reservation")
+    if id_reservation is None:
+        return redirect(url_for("reserver"))
+
+    reservation = lire_reservation(id_reservation)
+    if reservation is None:
+        abort(404)
+    return render_template("confirmation_reservation.html", reservation=reservation)
 
 # ===== Connexion / déconnexion =====
 
@@ -298,6 +520,31 @@ def changer_statut(id_commande):
     else:
         flash(f"Commande n°{id_commande} : {STATUTS[statut]}.")
     return redirect(url_for("liste_commandes", vue=request.form.get("vue", "en_cours")))
+
+# ===== Gestion des réservations (réservée) =====
+
+@app.route("/reservations")
+@connexion_requise
+def liste_reservations():
+    vue = request.args.get("vue", "a_venir")
+    if vue not in VUES_RESERVATIONS:
+        vue = "a_venir"
+    return render_template(
+        "reservations.html", reservations=lire_reservations(vue), remplissage=lire_remplissage(),
+        vue=vue, statuts=STATUTS_RESERVATION, capacite=CAPACITE_PAR_CRENEAU,
+    )
+
+@app.route("/reservations/<int:id_reservation>/statut", methods=["POST"])
+@connexion_requise
+def changer_statut_reservation(id_reservation):
+    statut = request.form.get("statut", "")
+    if statut not in STATUTS_RESERVATION:
+        flash("Statut inconnu.")
+    elif not changer_statut_reservation_en_base(id_reservation, statut):
+        abort(404)
+    else:
+        flash(f"Réservation n°{id_reservation} : {STATUTS_RESERVATION[statut]}.")
+    return redirect(url_for("liste_reservations", vue=request.form.get("vue", "a_venir")))
 
 # ===== Gestion des plats (réservée) =====
 

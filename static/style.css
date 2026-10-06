@@ -299,6 +299,26 @@ h2 {
 .statut-en_preparation { background: #fff1d6; color: #8a5a00; }
 .statut-prete          { background: #e0ecff; color: #1e4fa8; }
 .statut-livree         { background: #e3f2e1; color: #2e6b2a; }
+.statut-en_attente     { background: #fff1d6; color: #8a5a00; }
+.statut-confirmee      { background: #e3f2e1; color: #2e6b2a; }
+.statut-annulee        { background: #ececec; color: #555555; }
+
+/* ===== Réservations ===== */
+.formulaire select,
+.formulaire textarea {
+    padding: 0.6rem;
+    font-size: 1rem;
+    font-family: inherit;
+    border: 2px solid var(--accent);
+    border-radius: 0.5rem;
+}
+
+.boutons {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+}
 
 /* ===== Tableau de gestion ===== */
 .tableau {

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block titre %}Réservation enregistrée · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Merci {{ reservation["nom_client"] }} !</h1>
+
+    <p class="message succes">
+        Votre demande de réservation <strong>n°{{ reservation["id"] }}</strong> est enregistrée.<br>
+        Nous vous appellerons au {{ reservation["telephone"] }} pour la confirmer.
+    </p>
+
+    <div class="carte-commande">
+        <p class="details">
+            📅 {{ reservation["date_reservation"] | date_fr }}<br>
+            🕖 Arrivée à {{ reservation["heure"] | heure }}<br>
+            👥 {{ reservation["personnes"] }} personne{% if reservation["personnes"] > 1 %}s{% endif %}
+            {% if reservation["message"] %}
+                <br>💬 {{ reservation["message"] }}
+            {% endif %}
+        </p>
+    </div>
+{% endblock %}

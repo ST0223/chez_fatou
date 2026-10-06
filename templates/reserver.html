@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+
+{% block titre %}Réserver · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Réserver une table</h1>
+    <p class="centre aide">Nous vous accueillons {{ texte_horaires }}.</p>
+
+    {% for erreur in erreurs %}
+        <p class="message erreur">{{ erreur }}</p>
+    {% endfor %}
+
+    <form method="post" class="formulaire">
+        <h2>1. Quand ?</h2>
+        <label for="date_reservation">Date</label>
+        <input type="date" id="date_reservation" name="date_reservation"
+               value="{{ formulaire.get('date_reservation', '') }}"
+               min="{{ date_min }}" max="{{ date_max }}" required>
+
+        <label for="heure">Heure d'arrivée</label>
+        <select id="heure" name="heure" required>
+            <option value="">-- Choisir --</option>
+            {% for creneau in creneaux %}
+                <option value="{{ creneau }}" {% if formulaire.get('heure') == creneau %}selected{% endif %}>
+                    {{ creneau | heure }}
+                </option>
+            {% endfor %}
+        </select>
+
+        <label for="personnes">Nombre de personnes</label>
+        <input type="number" id="personnes" name="personnes"
+               value="{{ formulaire.get('personnes', 2) }}" min="1" max="{{ max_personnes }}" required>
+
+        <h2>2. Vos coordonnées</h2>
+        <label for="nom_client">Nom</label>
+        <input type="text" id="nom_client" name="nom_client" value="{{ formulaire.get('nom_client', '') }}"
+               maxlength="100" autocomplete="name" required>
+
+        <label for="telephone">Téléphone</label>
+        <input type="tel" id="telephone" name="telephone" value="{{ formulaire.get('telephone', '') }}"
+               maxlength="20" autocomplete="tel" required>
+
+        <label for="message">Message <span class="aide">(facultatif : anniversaire, chaise bébé…)</span></label>
+        <textarea id="message" name="message" maxlength="255" rows="3">{{ formulaire.get('message', '') }}</textarea>
+
+        <button type="submit" class="bouton">Réserver</button>
+    </form>
+{% endblock %}

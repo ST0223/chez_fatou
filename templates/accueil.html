@@ -4,6 +4,10 @@
     <section class="bienvenue">
         <h1>Bienvenue Chez Fatou !</h1>
         <p>La cuisine est ouverte.</p>
-        <a class="bouton" href="{{ url_for('menu') }}">Voir le menu</a>
+        <p class="boutons">
+            <a class="bouton" href="{{ url_for('menu') }}">Voir le menu</a>
+            <a class="bouton" href="{{ url_for('commander') }}">Commander</a>
+            <a class="bouton" href="{{ url_for('reserver') }}">Réserver une table</a>
+        </p>
     </section>
 {% endblock %}

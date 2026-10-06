@@ -1,7 +1,7 @@
 import os
 from db import connecter
 
-# ATTENTION : ce script remet à zéro les plats ET les commandes.
+# ATTENTION : ce script remet à zéro les plats, les commandes ET les réservations.
 # Le compte de gestion (table utilisateurs) est conservé.
 
 connexion = connecter(avec_base=False)
@@ -12,6 +12,7 @@ curseur.execute(f"CREATE DATABASE IF NOT EXISTS {nom_base} CHARACTER SET utf8mb4
 curseur.execute(f"USE {nom_base}")
 
 # On supprime d'abord les tables qui pointent vers les autres
+curseur.execute("DROP TABLE IF EXISTS reservations")
 curseur.execute("DROP TABLE IF EXISTS lignes_commande")
 curseur.execute("DROP TABLE IF EXISTS commandes")
 curseur.execute("DROP TABLE IF EXISTS plats")
@@ -47,6 +48,21 @@ curseur.execute("""
         quantite INT NOT NULL,
         FOREIGN KEY (commande_id) REFERENCES commandes(id) ON DELETE CASCADE,
         FOREIGN KEY (plat_id) REFERENCES plats(id) ON DELETE SET NULL
+    )
+""")
+
+curseur.execute("""
+    CREATE TABLE reservations (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        nom_client VARCHAR(100) NOT NULL,
+        telephone VARCHAR(20) NOT NULL,
+        date_reservation DATE NOT NULL,
+        heure TIME NOT NULL,
+        personnes INT NOT NULL,
+        message VARCHAR(255),
+        statut ENUM('en_attente', 'confirmee', 'annulee') NOT NULL DEFAULT 'en_attente',
+        date_creation DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_creneau (date_reservation, heure)
     )
 """)
 
