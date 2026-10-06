@@ -1,0 +1,9 @@
+# Secrets (mots de passe, identifiants)
+.env
+
+# Environnement virtuel (se recrée avec pip)
+venv/
+
+# Fichiers temporaires de Python
+__pycache__/
+*.pyc

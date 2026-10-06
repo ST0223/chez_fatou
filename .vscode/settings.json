@@ -1,0 +1,18 @@
+{
+    "terminal.integrated.profiles.windows": {
+        "serveur": {
+            "path": "powershell.exe",
+            "args": ["-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ".\\venv\\Scripts\\Activate.ps1"],
+            "overrideName": true,
+            "color": "terminal.ansiGreen",
+            "icon": "server"
+        },
+        "commandes": {
+            "path": "powershell.exe",
+            "args": ["-NoExit", "-ExecutionPolicy", "Bypass", "-Command", ".\\venv\\Scripts\\Activate.ps1"],
+            "overrideName": true,
+            "color": "terminal.ansiBlue",
+            "icon": "terminal"
+        }
+    }
+}

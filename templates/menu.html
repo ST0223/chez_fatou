@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Chez Fatou</title>
+</head>
+<body>
+    <h1>Chez Fatou</h1>
+    <h2>Notre menu</h2>
+    <ul>
+        {% for plat in plats %}
+            <li>{{ plat["nom"] }} : {{ plat["prix"] }} FCFA</li>
+        {% endfor %}
+    </ul>
+</body>
+</html>
