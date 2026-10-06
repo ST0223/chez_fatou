@@ -55,7 +55,23 @@ nav a {
     margin-left: 1rem;
 }
 
-nav a:hover {
+/* Bouton « Déconnexion » déguisé en lien */
+.form-nav {
+    display: inline;
+}
+
+.lien-bouton {
+    background: none;
+    border: none;
+    padding: 0;
+    margin-left: 1rem;
+    color: white;
+    font: inherit;
+    cursor: pointer;
+}
+
+nav a:hover,
+.lien-bouton:hover {
     color: #c9b3ff;        /* violet clair, lisible sur le bleu nuit */
 }
 

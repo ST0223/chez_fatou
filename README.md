@@ -38,6 +38,12 @@ Réalisé avec **Python**, **Flask** et **MySQL**.
    python init_db.py
    ```
 
+5. Créer le compte de gestion (identifiant + mot de passe) :
+
+   ```powershell
+   python creer_admin.py
+   ```
+
 ## Lancement
 
 ```powershell

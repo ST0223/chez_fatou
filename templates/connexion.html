@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block titre %}Connexion · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Connexion</h1>
+
+    {% if erreur %}
+        <p class="message erreur">{{ erreur }}</p>
+    {% endif %}
+
+    <form method="post" class="formulaire">
+        <label for="identifiant">Identifiant</label>
+        <input type="text" id="identifiant" name="identifiant" value="{{ identifiant }}"
+               autocomplete="username" required>
+
+        <label for="mot_de_passe">Mot de passe</label>
+        <input type="password" id="mot_de_passe" name="mot_de_passe"
+               autocomplete="current-password" required>
+
+        <button type="submit" class="bouton">Se connecter</button>
+    </form>
+{% endblock %}
