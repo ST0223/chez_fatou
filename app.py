@@ -7,6 +7,21 @@ from db import connecter
 app = Flask(__name__)
 app.secret_key = os.getenv("SECRET_KEY")
 
+# Les statuts possibles d'une commande, dans l'ordre (valeur en base → texte affiché)
+STATUTS = {
+    "nouvelle": "Nouvelle",
+    "en_preparation": "En préparation",
+    "prete": "Prête",
+    "livree": "Livrée / remise",
+}
+
+# Les onglets de la page Commandes (nom dans l'adresse → condition SQL)
+VUES = {
+    "en_cours": "c.statut <> 'livree'",
+    "livrees": "c.statut = 'livree'",
+    "toutes": "1 = 1",
+}
+
 # ===== Accès à la base de données =====
 
 def lire_plats():
@@ -80,6 +95,50 @@ def lire_commande(id_commande):
     lignes = curseur.fetchall()
     connexion.close()
     return commande, lignes
+
+def lire_commandes(vue):
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute(f"""
+        SELECT c.id, c.nom_client, c.telephone, c.mode, c.adresse, c.total, c.statut, c.date_commande,
+               l.nom_plat, l.quantite
+        FROM commandes c
+        JOIN lignes_commande l ON l.commande_id = c.id
+        WHERE {VUES[vue]}
+        ORDER BY c.date_commande DESC, c.id DESC, l.id
+    """)
+    resultats = curseur.fetchall()
+    connexion.close()
+
+    # Le JOIN renvoie une ligne par plat : on les regroupe par commande
+    commandes = {}
+    for ligne in resultats:
+        id_commande = ligne["id"]
+        if id_commande not in commandes:
+            commandes[id_commande] = {
+                "id": id_commande,
+                "nom_client": ligne["nom_client"],
+                "telephone": ligne["telephone"],
+                "mode": ligne["mode"],
+                "adresse": ligne["adresse"],
+                "total": ligne["total"],
+                "statut": ligne["statut"],
+                "date_commande": ligne["date_commande"],
+                "lignes": [],
+            }
+        commandes[id_commande]["lignes"].append({"nom_plat": ligne["nom_plat"], "quantite": ligne["quantite"]})
+    return list(commandes.values())
+
+def changer_statut_en_base(id_commande, statut):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT id FROM commandes WHERE id = %s", (id_commande,))
+    trouvee = curseur.fetchone() is not None
+    if trouvee:
+        curseur.execute("UPDATE commandes SET statut = %s WHERE id = %s", (statut, id_commande))
+        connexion.commit()
+    connexion.close()
+    return trouvee
 
 def lire_utilisateur(identifiant):
     connexion = connecter()
@@ -217,6 +276,28 @@ def se_deconnecter():
     session.clear()
     flash("Vous êtes déconnecté.")
     return redirect(url_for("accueil"))
+
+# ===== Gestion des commandes (réservée) =====
+
+@app.route("/commandes")
+@connexion_requise
+def liste_commandes():
+    vue = request.args.get("vue", "en_cours")
+    if vue not in VUES:
+        vue = "en_cours"
+    return render_template("commandes.html", commandes=lire_commandes(vue), vue=vue, statuts=STATUTS)
+
+@app.route("/commandes/<int:id_commande>/statut", methods=["POST"])
+@connexion_requise
+def changer_statut(id_commande):
+    statut = request.form.get("statut", "")
+    if statut not in STATUTS:
+        flash("Statut inconnu.")
+    elif not changer_statut_en_base(id_commande, statut):
+        abort(404)
+    else:
+        flash(f"Commande n°{id_commande} : {STATUTS[statut]}.")
+    return redirect(url_for("liste_commandes", vue=request.form.get("vue", "en_cours")))
 
 # ===== Gestion des plats (réservée) =====
 

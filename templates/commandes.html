@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block titre %}Commandes · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Commandes</h1>
+
+    <p class="onglets">
+        <a href="{{ url_for('liste_commandes', vue='en_cours') }}" {% if vue == "en_cours" %}class="actif"{% endif %}>En cours</a>
+        <a href="{{ url_for('liste_commandes', vue='livrees') }}" {% if vue == "livrees" %}class="actif"{% endif %}>Livrées</a>
+        <a href="{{ url_for('liste_commandes', vue='toutes') }}" {% if vue == "toutes" %}class="actif"{% endif %}>Toutes</a>
+    </p>
+
+    {% for commande in commandes %}
+        <article class="carte-commande">
+            <div class="entete-commande">
+                <strong>Commande n°{{ commande["id"] }}</strong>
+                <span class="badge statut-{{ commande['statut'] }}">{{ statuts[commande["statut"]] }}</span>
+            </div>
+
+            <p class="details">
+                {{ commande["date_commande"].strftime("%d/%m/%Y à %H:%M") }}<br>
+                👤 {{ commande["nom_client"] }} · 📞 <a href="tel:{{ commande['telephone'] }}">{{ commande["telephone"] }}</a><br>
+                {% if commande["mode"] == "livraison" %}
+                    🛵 Livraison : {{ commande["adresse"] }}
+                {% else %}
+                    🥡 À emporter
+                {% endif %}
+            </p>
+
+            <ul class="lignes">
+                {% for ligne in commande["lignes"] %}
+                    <li>{{ ligne["quantite"] }} × {{ ligne["nom_plat"] }}</li>
+                {% endfor %}
+            </ul>
+
+            <p class="total-commande">Total : {{ commande["total"] }} FCFA</p>
+
+            <form method="post" action="{{ url_for('changer_statut', id_commande=commande['id']) }}" class="form-statut">
+                <input type="hidden" name="vue" value="{{ vue }}">
+                <select name="statut" aria-label="Statut de la commande n°{{ commande['id'] }}">
+                    {% for valeur, texte in statuts.items() %}
+                        <option value="{{ valeur }}" {% if valeur == commande["statut"] %}selected{% endif %}>{{ texte }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="bouton">Mettre à jour</button>
+            </form>
+        </article>
+    {% else %}
+        <p class="centre">Aucune commande ici pour le moment.</p>
+    {% endfor %}
+{% endblock %}

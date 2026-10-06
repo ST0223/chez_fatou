@@ -209,6 +209,97 @@ h2 {
     border-bottom: none;
 }
 
+/* ===== Page Commandes ===== */
+.onglets {
+    display: flex;
+    justify-content: center;
+    gap: 0.5rem;
+}
+
+.onglets a {
+    padding: 0.4rem 1rem;
+    border-radius: 2rem;
+    color: var(--principale);
+    text-decoration: none;
+    border: 2px solid var(--accent);
+}
+
+.onglets a.actif {
+    background: var(--accent);
+    color: white;
+}
+
+.carte-commande {
+    background: white;
+    border-radius: 0.75rem;
+    padding: 1rem 1.25rem;
+    margin-top: 1rem;
+    box-shadow: 0 2px 6px rgba(30, 42, 90, 0.08);
+}
+
+.entete-commande {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    color: var(--principale);
+}
+
+.details {
+    margin: 0.5rem 0;
+    font-size: 0.95rem;
+}
+
+.details a {
+    color: var(--accent);
+}
+
+.lignes {
+    margin: 0.5rem 0;
+    padding-left: 1.25rem;
+}
+
+.total-commande {
+    font-weight: bold;
+    color: var(--principale);
+}
+
+.form-statut {
+    display: flex;
+    gap: 0.5rem;
+    flex-wrap: wrap;
+}
+
+.form-statut select {
+    padding: 0.5rem;
+    font-family: inherit;
+    font-size: 1rem;
+    border: 2px solid var(--accent);
+    border-radius: 0.5rem;
+}
+
+.form-statut .bouton {
+    border: none;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 1rem;
+    padding: 0.5rem 1.25rem;
+}
+
+/* Badges de statut : une couleur par étape */
+.badge {
+    padding: 0.2rem 0.75rem;
+    border-radius: 2rem;
+    font-size: 0.85rem;
+    font-weight: bold;
+}
+
+.statut-nouvelle       { background: #fde2e1; color: #b0281f; }
+.statut-en_preparation { background: #fff1d6; color: #8a5a00; }
+.statut-prete          { background: #e0ecff; color: #1e4fa8; }
+.statut-livree         { background: #e3f2e1; color: #2e6b2a; }
+
 /* ===== Tableau de gestion ===== */
 .tableau {
     width: 100%;
