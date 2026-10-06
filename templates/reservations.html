@@ -53,6 +53,7 @@
             </p>
 
             <form method="post" action="{{ url_for('changer_statut_reservation', id_reservation=reservation['id']) }}" class="form-statut">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="vue" value="{{ vue }}">
                 <select name="statut" aria-label="Statut de la réservation n°{{ reservation['id'] }}">
                     {% for valeur, texte in statuts.items() %}

@@ -2,11 +2,29 @@ import os
 from datetime import date, datetime, timedelta
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, abort, session
+from flask_wtf.csrf import CSRFProtect, CSRFError
 from werkzeug.security import check_password_hash
 from db import connecter
 
 app = Flask(__name__)
+
 app.secret_key = os.getenv("SECRET_KEY")
+if not app.secret_key:
+    raise RuntimeError("SECRET_KEY est absente du fichier .env : le site ne peut pas démarrer sans elle.")
+
+# Cookie de session : invisible pour JavaScript, pas envoyé par les autres sites,
+# et uniquement en HTTPS quand COOKIE_SECURE=1 (en ligne)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = os.getenv("COOKIE_SECURE") == "1"
+
+# Protection CSRF : chaque formulaire POST doit contenir un jeton secret
+csrf = CSRFProtect(app)
+
+# Limite d'essais de connexion : 5 échecs max par identifiant sur 15 minutes
+MAX_ECHECS_CONNEXION = 5
+DUREE_BLOCAGE = timedelta(minutes=15)
+echecs_connexion = {}   # identifiant → liste des dates des échecs récents
 
 # Les statuts possibles d'une commande, dans l'ordre (valeur en base → texte affiché)
 STATUTS = {
@@ -481,15 +499,26 @@ def se_connecter():
     if request.method == "POST":
         identifiant = request.form.get("identifiant", "").strip()
         mot_de_passe = request.form.get("mot_de_passe", "")
-        utilisateur = lire_utilisateur(identifiant)
 
-        if utilisateur and check_password_hash(utilisateur["mot_de_passe"], mot_de_passe):
-            session.clear()
-            session["utilisateur"] = utilisateur["identifiant"]
-            flash(f"Bienvenue, {utilisateur['identifiant']} !")
-            return redirect(url_for("gestion_plats"))
+        # On ne garde que les échecs des 15 dernières minutes
+        cle = identifiant.lower()
+        limite = datetime.now() - DUREE_BLOCAGE
+        echecs = [moment for moment in echecs_connexion.get(cle, []) if moment > limite]
 
-        erreur = "Identifiant ou mot de passe incorrect."
+        if len(echecs) >= MAX_ECHECS_CONNEXION:
+            erreur = "Trop de tentatives. Réessayez dans 15 minutes."
+        else:
+            utilisateur = lire_utilisateur(identifiant)
+            if utilisateur and check_password_hash(utilisateur["mot_de_passe"], mot_de_passe):
+                echecs_connexion.pop(cle, None)
+                session.clear()
+                session["utilisateur"] = utilisateur["identifiant"]
+                flash(f"Bienvenue, {utilisateur['identifiant']} !")
+                return redirect(url_for("gestion_plats"))
+
+            echecs.append(datetime.now())
+            erreur = "Identifiant ou mot de passe incorrect."
+        echecs_connexion[cle] = echecs
 
     return render_template("connexion.html", erreur=erreur, identifiant=identifiant)
 
@@ -611,5 +640,27 @@ def supprimer_plat(id_plat):
 
     return render_template("supprimer_plat.html", plat=plat)
 
+# ===== Pages d'erreur =====
+
+@app.errorhandler(CSRFError)
+def erreur_csrf(erreur):
+    flash("Le formulaire a expiré. Merci de réessayer.")
+    # On ne renvoie vers la page précédente que si elle fait partie de notre site
+    precedente = request.referrer or ""
+    if precedente.startswith(request.host_url):
+        return redirect(precedente)
+    return redirect(url_for("accueil"))
+
+@app.errorhandler(404)
+def page_introuvable(erreur):
+    return render_template("erreur.html", titre="Page introuvable",
+                           texte="Cette page n'existe pas ou n'existe plus."), 404
+
+@app.errorhandler(500)
+def erreur_serveur(erreur):
+    return render_template("erreur.html", titre="Oups, un problème en cuisine",
+                           texte="Une erreur est survenue. Réessayez dans un instant."), 500
+
 if __name__ == "__main__":
-    app.run(debug=True)
+    # Le mode debug ne s'active QUE si FLASK_DEBUG=1 dans .env (jamais en ligne)
+    app.run(debug=os.getenv("FLASK_DEBUG") == "1")

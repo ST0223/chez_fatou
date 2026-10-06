@@ -28,9 +28,12 @@ Réalisé avec **Python**, **Flask** et **MySQL**.
    DB_PASSWORD=votre_mot_de_passe
    DB_NAME=restaurant
    SECRET_KEY=une_longue_chaine_aleatoire
+   FLASK_DEBUG=1
    ```
 
    Pour générer une clé secrète : `python -c "import secrets; print(secrets.token_hex(32))"`
+
+   ⚠️ En ligne : **ne pas** mettre `FLASK_DEBUG=1`, et ajouter `COOKIE_SECURE=1` (site en HTTPS).
 
 4. Créer la base de données et la remplir avec les plats :
 

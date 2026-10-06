@@ -10,6 +10,7 @@
     {% endfor %}
 
     <form method="post" class="formulaire">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="nom">Nom du plat</label>
         <input type="text" id="nom" name="nom" value="{{ nom }}" maxlength="100" required>
 

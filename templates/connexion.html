@@ -10,6 +10,7 @@
     {% endif %}
 
     <form method="post" class="formulaire">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <label for="identifiant">Identifiant</label>
         <input type="text" id="identifiant" name="identifiant" value="{{ identifiant }}"
                autocomplete="username" required>

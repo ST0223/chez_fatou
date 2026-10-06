@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block titre %}{{ titre }} · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <section class="bienvenue">
+        <h1>{{ titre }}</h1>
+        <p>{{ texte }}</p>
+        <a class="bouton" href="{{ url_for('accueil') }}">Retour à l'accueil</a>
+    </section>
+{% endblock %}

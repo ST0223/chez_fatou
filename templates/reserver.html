@@ -11,6 +11,7 @@
     {% endfor %}
 
     <form method="post" class="formulaire">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
         <h2>1. Quand ?</h2>
         <label for="date_reservation">Date</label>
         <input type="date" id="date_reservation" name="date_reservation"
