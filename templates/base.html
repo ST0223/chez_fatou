@@ -12,6 +12,7 @@
         <nav>
             <a href="{{ url_for('accueil') }}">Accueil</a>
             <a href="{{ url_for('menu') }}">Menu</a>
+            <a href="{{ url_for('commander') }}">Commander</a>
             {% if session.utilisateur %}
                 <a href="{{ url_for('gestion_plats') }}">Gestion</a>
                 <form method="post" action="{{ url_for('se_deconnecter') }}" class="form-nav">

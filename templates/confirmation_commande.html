@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+
+{% block titre %}Commande confirmée · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Merci {{ commande["nom_client"] }} !</h1>
+
+    <p class="message succes">
+        Votre commande <strong>n°{{ commande["id"] }}</strong> est enregistrée.<br>
+        Nous vous contacterons au {{ commande["telephone"] }}.
+    </p>
+
+    <table class="tableau">
+        <thead>
+            <tr>
+                <th>Plat</th>
+                <th>Quantité</th>
+                <th>Prix</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for ligne in lignes %}
+                <tr>
+                    <td>{{ ligne["nom_plat"] }}</td>
+                    <td>{{ ligne["quantite"] }} × {{ ligne["prix_unitaire"] }} FCFA</td>
+                    <td>{{ ligne["quantite"] * ligne["prix_unitaire"] }} FCFA</td>
+                </tr>
+            {% endfor %}
+            <tr class="ligne-total">
+                <td colspan="2">Total</td>
+                <td>{{ commande["total"] }} FCFA</td>
+            </tr>
+        </tbody>
+    </table>
+
+    <p class="centre">
+        {% if commande["mode"] == "livraison" %}
+            🛵 Livraison à : {{ commande["adresse"] }}
+        {% else %}
+            🥡 À emporter : nous vous prévenons dès que c'est prêt.
+        {% endif %}
+    </p>
+{% endblock %}

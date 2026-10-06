@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+
+{% block titre %}Commander · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Commander</h1>
+
+    {% for erreur in erreurs %}
+        <p class="message erreur">{{ erreur }}</p>
+    {% endfor %}
+
+    <form method="post" class="formulaire formulaire-large">
+
+        <h2>1. Vos plats</h2>
+        <ul class="menu">
+            {% for plat in plats %}
+                {% set champ = "quantite_" ~ plat["id"] %}
+                <li>
+                    <label for="{{ champ }}" class="nom">{{ plat["nom"] }}</label>
+                    <span class="pointilles"></span>
+                    <span class="prix">{{ plat["prix"] }} FCFA</span>
+                    <input type="number" id="{{ champ }}" name="{{ champ }}" class="quantite"
+                           value="{{ formulaire.get(champ, 0) }}" min="0" max="20">
+                </li>
+            {% endfor %}
+        </ul>
+
+        <h2>2. Vos coordonnées</h2>
+        <label for="nom_client">Nom</label>
+        <input type="text" id="nom_client" name="nom_client" value="{{ formulaire.get('nom_client', '') }}"
+               maxlength="100" autocomplete="name" required>
+
+        <label for="telephone">Téléphone</label>
+        <input type="tel" id="telephone" name="telephone" value="{{ formulaire.get('telephone', '') }}"
+               maxlength="20" autocomplete="tel" required>
+
+        <h2>3. Retrait ou livraison</h2>
+        {% set mode = formulaire.get("mode", "emporter") %}
+        <fieldset class="choix">
+            <label>
+                <input type="radio" name="mode" value="emporter" {% if mode == "emporter" %}checked{% endif %}>
+                À emporter
+            </label>
+            <label>
+                <input type="radio" name="mode" value="livraison" {% if mode == "livraison" %}checked{% endif %}>
+                Livraison
+            </label>
+        </fieldset>
+
+        <label for="adresse">Adresse <span class="aide">(uniquement pour la livraison)</span></label>
+        <input type="text" id="adresse" name="adresse" value="{{ formulaire.get('adresse', '') }}"
+               maxlength="255" autocomplete="street-address">
+
+        <button type="submit" class="bouton">Valider la commande</button>
+    </form>
+{% endblock %}

@@ -46,6 +46,41 @@ def effacer_plat(id_plat):
     connexion.commit()
     connexion.close()
 
+def enregistrer_commande(commande, lignes):
+    connexion = connecter()
+    try:
+        curseur = connexion.cursor()
+        curseur.execute(
+            "INSERT INTO commandes (nom_client, telephone, mode, adresse, total) VALUES (%s, %s, %s, %s, %s)",
+            (commande["nom_client"], commande["telephone"], commande["mode"], commande["adresse"], commande["total"]),
+        )
+        id_commande = curseur.lastrowid
+        curseur.executemany(
+            "INSERT INTO lignes_commande (commande_id, plat_id, nom_plat, prix_unitaire, quantite) VALUES (%s, %s, %s, %s, %s)",
+            [(id_commande, ligne["plat"]["id"], ligne["plat"]["nom"], ligne["plat"]["prix"], ligne["quantite"])
+             for ligne in lignes],
+        )
+        connexion.commit()
+        return id_commande
+    except Exception:
+        connexion.rollback()
+        raise
+    finally:
+        connexion.close()
+
+def lire_commande(id_commande):
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute("SELECT * FROM commandes WHERE id = %s", (id_commande,))
+    commande = curseur.fetchone()
+    curseur.execute(
+        "SELECT nom_plat, prix_unitaire, quantite FROM lignes_commande WHERE commande_id = %s ORDER BY id",
+        (id_commande,),
+    )
+    lignes = curseur.fetchall()
+    connexion.close()
+    return commande, lignes
+
 def lire_utilisateur(identifiant):
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
@@ -77,6 +112,50 @@ def valider_plat(nom, prix):
         erreurs.append("Le prix doit être un nombre entier supérieur à 0.")
     return erreurs
 
+def valider_commande(formulaire, plats):
+    erreurs = []
+
+    # Les quantités : un champ « quantite_<id> » par plat
+    lignes = []
+    for plat in plats:
+        quantite = formulaire.get(f"quantite_{plat['id']}", "").strip() or "0"
+        if not quantite.isdigit() or int(quantite) > 20:
+            erreurs.append(f"Quantité invalide pour « {plat['nom']} » (entre 0 et 20).")
+        elif int(quantite) > 0:
+            lignes.append({"plat": plat, "quantite": int(quantite)})
+    if not lignes:
+        erreurs.append("Choisissez au moins un plat.")
+
+    # Les coordonnées
+    nom_client = formulaire.get("nom_client", "").strip()
+    if not nom_client or len(nom_client) > 100:
+        erreurs.append("Indiquez votre nom (100 caractères maximum).")
+
+    telephone = formulaire.get("telephone", "").strip()
+    chiffres = telephone.replace(" ", "").replace("-", "").replace(".", "").removeprefix("+")
+    if not chiffres.isdigit() or not 8 <= len(chiffres) <= 15:
+        erreurs.append("Indiquez un numéro de téléphone valide.")
+
+    mode = formulaire.get("mode", "")
+    if mode not in ("emporter", "livraison"):
+        erreurs.append("Choisissez « à emporter » ou « livraison ».")
+
+    adresse = formulaire.get("adresse", "").strip()
+    if mode == "livraison" and not adresse:
+        erreurs.append("Indiquez l'adresse de livraison.")
+    elif len(adresse) > 255:
+        erreurs.append("L'adresse ne doit pas dépasser 255 caractères.")
+
+    # Le total est TOUJOURS calculé ici, avec les prix de la base
+    commande = {
+        "nom_client": nom_client,
+        "telephone": telephone,
+        "mode": mode,
+        "adresse": adresse if mode == "livraison" else None,
+        "total": sum(ligne["plat"]["prix"] * ligne["quantite"] for ligne in lignes),
+    }
+    return erreurs, commande, lignes
+
 # ===== Pages publiques =====
 
 @app.route("/")
@@ -86,6 +165,30 @@ def accueil():
 @app.route("/menu")
 def menu():
     return render_template("menu.html", plats=lire_plats())
+
+@app.route("/commander", methods=["GET", "POST"])
+def commander():
+    plats = lire_plats()
+    erreurs = []
+
+    if request.method == "POST":
+        erreurs, commande, lignes = valider_commande(request.form, plats)
+        if not erreurs:
+            session["derniere_commande"] = enregistrer_commande(commande, lignes)
+            return redirect(url_for("confirmation_commande"))
+
+    return render_template("commander.html", plats=plats, erreurs=erreurs, formulaire=request.form)
+
+@app.route("/commande/confirmation")
+def confirmation_commande():
+    id_commande = session.get("derniere_commande")
+    if id_commande is None:
+        return redirect(url_for("commander"))
+
+    commande, lignes = lire_commande(id_commande)
+    if commande is None:
+        abort(404)
+    return render_template("confirmation_commande.html", commande=commande, lignes=lignes)
 
 # ===== Connexion / déconnexion =====
 
