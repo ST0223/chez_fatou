@@ -1,4 +1,5 @@
 import os
+import mysql.connector
 from db import connecter
 
 # ATTENTION : ce script remet à zéro les plats, les commandes ET les réservations.
@@ -8,8 +9,12 @@ connexion = connecter(avec_base=False)
 curseur = connexion.cursor()
 
 nom_base = os.getenv("DB_NAME")
-curseur.execute(f"CREATE DATABASE IF NOT EXISTS {nom_base} CHARACTER SET utf8mb4")
-curseur.execute(f"USE {nom_base}")
+try:
+    curseur.execute(f"CREATE DATABASE IF NOT EXISTS `{nom_base}` CHARACTER SET utf8mb4")
+except mysql.connector.Error:
+    # Chez un hébergeur, la base est créée depuis son site : on n'a pas le droit de le faire ici
+    print(f"(Base « {nom_base} » non créée par le script : on utilise celle de l'hébergeur.)")
+curseur.execute(f"USE `{nom_base}`")
 
 # On supprime d'abord les tables qui pointent vers les autres
 curseur.execute("DROP TABLE IF EXISTS reservations")
