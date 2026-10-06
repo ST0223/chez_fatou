@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+
+{% block titre %}Gestion des plats · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Gestion des plats</h1>
+
+    <p class="centre">
+        <a class="bouton" href="{{ url_for('ajouter_plat') }}">+ Ajouter un plat</a>
+    </p>
+
+    <table class="tableau">
+        <thead>
+            <tr>
+                <th>Plat</th>
+                <th>Prix</th>
+                <th>Actions</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for plat in plats %}
+                <tr>
+                    <td>{{ plat["nom"] }}</td>
+                    <td>{{ plat["prix"] }} FCFA</td>
+                    <td class="actions">
+                        <a href="{{ url_for('modifier_plat', id_plat=plat['id']) }}">Modifier</a>
+                        <a class="danger" href="{{ url_for('supprimer_plat', id_plat=plat['id']) }}">Supprimer</a>
+                    </td>
+                </tr>
+            {% else %}
+                <tr>
+                    <td colspan="3" class="centre">Aucun plat pour le moment.</td>
+                </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+{% endblock %}

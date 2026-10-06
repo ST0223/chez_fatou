@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block titre %}Supprimer un plat · Chez Fatou{% endblock %}
+
+{% block contenu %}
+    <h1>Supprimer un plat</h1>
+
+    <p class="message erreur">
+        Voulez-vous vraiment supprimer <strong>« {{ plat["nom"] }} »</strong> ({{ plat["prix"] }} FCFA) ?<br>
+        Cette action est définitive.
+    </p>
+
+    <form method="post" class="formulaire">
+        <button type="submit" class="bouton bouton-danger">Oui, supprimer</button>
+        <a class="lien-annuler" href="{{ url_for('gestion_plats') }}">Non, annuler</a>
+    </form>
+{% endblock %}

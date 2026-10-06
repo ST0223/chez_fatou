@@ -134,6 +134,54 @@ nav a:hover {
     font-family: inherit;
 }
 
+.lien-annuler {
+    text-align: center;
+    color: var(--principale);
+}
+
+.bouton-danger {
+    background: #c0392b;
+}
+
+.bouton-danger:hover {
+    background: #8e2a1f;
+}
+
+.centre {
+    text-align: center;
+}
+
+/* ===== Tableau de gestion ===== */
+.tableau {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 1.5rem;
+    background: white;
+    border-radius: 0.5rem;
+    overflow: hidden;
+}
+
+.tableau th {
+    background: var(--principale);
+    color: white;
+    text-align: left;
+    padding: 0.75rem;
+}
+
+.tableau td {
+    padding: 0.75rem;
+    border-bottom: 1px solid #e4e0f0;
+}
+
+.actions a {
+    color: var(--accent);
+    margin-right: 0.75rem;
+}
+
+.actions a.danger {
+    color: #c0392b;
+}
+
 /* ===== Messages (succès / erreur) ===== */
 .message {
     max-width: 400px;
