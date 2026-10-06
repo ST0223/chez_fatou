@@ -377,3 +377,110 @@ footer {
     color: #6b6888;
     font-size: 0.9rem;
 }
+
+/* =====================================================================
+   ===== Animations =====
+   ===================================================================== */
+
+/* --- 1. Transitions : les changements se font en douceur --- */
+a,
+.bouton,
+.lien-bouton,
+.onglets a,
+.carte-commande,
+.formulaire input,
+.formulaire select,
+.formulaire textarea,
+.menu .nom {
+    transition: color 0.25s ease, background-color 0.25s ease, border-color 0.25s ease,
+                box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+/* --- 2. Boutons qui se soulèvent au survol --- */
+.bouton:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 14px rgba(124, 77, 204, 0.35);
+}
+
+.bouton:active {
+    transform: translateY(0);
+    box-shadow: none;
+}
+
+/* --- 3. Soulignement qui se dessine sous les liens de navigation --- */
+nav a,
+.lien-bouton {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-position: left bottom;
+    background-size: 0 2px;
+    background-repeat: no-repeat;
+    padding-bottom: 2px;
+    transition: color 0.25s ease, background-size 0.3s ease;
+}
+
+nav a:hover,
+.lien-bouton:hover {
+    background-size: 100% 2px;
+}
+
+/* --- 4. Cartes (commandes, réservations) qui se soulèvent --- */
+.carte-commande:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 8px 20px rgba(30, 42, 90, 0.12);
+}
+
+/* --- 5. Le nom du plat s'illumine au survol dans le menu --- */
+.menu li:hover .nom {
+    color: var(--accent);
+}
+
+/* --- 6. Halo autour du champ de formulaire actif --- */
+.formulaire input:focus,
+.formulaire select:focus,
+.formulaire textarea:focus {
+    outline: none;
+    border-color: var(--principale);
+    box-shadow: 0 0 0 3px rgba(124, 77, 204, 0.25);
+}
+
+/* --- 7. Apparition en fondu du contenu de chaque page --- */
+@keyframes apparition {
+    from {
+        opacity: 0;
+        transform: translateY(12px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+main {
+    animation: apparition 0.5s ease-out;
+}
+
+/* --- 8. Les messages (succès / erreur) glissent depuis le haut --- */
+@keyframes glissement {
+    from {
+        opacity: 0;
+        transform: translateY(-10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.message {
+    animation: glissement 0.4s ease-out;
+}
+
+/* --- 9. Accessibilité : pas d'animation pour ceux qui l'ont demandé --- */
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+        transition: none !important;
+    }
+}
