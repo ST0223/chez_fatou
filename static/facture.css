@@ -1,0 +1,86 @@
+/* =====================================================================
+   Chez Fatou · la facture (à l'écran et à l'impression)
+   ===================================================================== */
+
+.page-facture { background: #ece6db; padding: 1.5rem 1rem 3rem; }
+
+.actions-facture {
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem;
+    max-width: 210mm; margin: 0 auto 1.2rem;
+}
+.actions-facture .bouton { cursor: pointer; }
+
+/* La feuille : format A4 (210 mm de large) */
+.facture {
+    max-width: 210mm; margin: 0 auto;
+    background: var(--blanc); color: var(--texte);
+    padding: 16mm 15mm; border-radius: 6px;
+    box-shadow: 0 20px 50px rgba(20, 33, 61, 0.15);
+    animation: entree 0.7s var(--douceur) both;
+}
+
+.facture-entete {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 2rem;
+    padding-bottom: 1.4rem; border-bottom: 3px solid var(--or);
+}
+.facture-marque { display: flex; align-items: center; gap: 0.9rem; }
+.facture-nom { font: 700 1.7rem var(--police-titre); color: var(--nuit); margin: 0; }
+.facture-slogan { font-style: italic; color: var(--or-fonce); margin: 0; font-size: 0.9rem; }
+.facture-titre { text-align: right; }
+.facture-titre h1 { font: 700 2rem var(--police); letter-spacing: 0.12em; text-transform: uppercase; color: var(--nuit); margin: 0 0 0.3rem; }
+.facture-titre p { margin: 0; color: var(--doux); font-size: 0.92rem; }
+.facture-titre strong { color: var(--nuit); }
+
+.facture-parties { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin: 1.6rem 0; }
+.facture-parties h2 {
+    font: 600 0.72rem var(--police); letter-spacing: 0.14em; text-transform: uppercase;
+    color: var(--or-fonce); margin: 0 0 0.5rem;
+}
+.facture-parties p { margin: 0 0 0.15rem; font-size: 0.93rem; }
+.facture-parties > div:last-child { background: var(--creme); border-radius: 10px; padding: 0.9rem 1rem; }
+.facture-legal { color: var(--doux); font-size: 0.8rem !important; margin-top: 0.4rem !important; }
+
+.facture-lignes { width: 100%; border-collapse: collapse; font-size: 0.93rem; }
+.facture-lignes th {
+    text-align: left; font-size: 0.75rem; letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--blanc); background: var(--nuit); padding: 0.65rem 0.8rem;
+}
+.facture-lignes td { padding: 0.7rem 0.8rem; border-bottom: 1px solid var(--ligne); }
+.facture-lignes .nombre { text-align: right; white-space: nowrap; }
+.facture-total td { border-bottom: 0; padding-top: 1rem; font-weight: 700; font-size: 1.15rem; color: var(--nuit); }
+.facture-total td:first-child { text-align: right; }
+.facture-total .nombre { background: var(--sable); border-radius: 8px; }
+
+.facture-infos { margin-top: 1.4rem; font-size: 0.92rem; }
+.facture-infos p { margin: 0 0 0.3rem; }
+
+.facture-pied { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--ligne); text-align: center; font-size: 0.8rem; color: var(--doux); }
+.facture-merci { font: 700 1.2rem var(--police-titre); color: var(--nuit); margin: 0 0 0.3rem; }
+
+@media (max-width: 640px) {
+    .facture { padding: 1.4rem 1.1rem; }
+    .facture-entete { flex-direction: column; gap: 1rem; }
+    .facture-titre { text-align: left; }
+    .facture-parties { grid-template-columns: 1fr; gap: 1rem; }
+    .facture-lignes th:nth-child(3), .facture-lignes td:nth-child(3) { display: none; }   /* prix unitaire masqué sur téléphone */
+    .facture-total td:first-child { text-align: left; }
+}
+
+/* ===== À l'impression : seulement la feuille, sans fond ni boutons ===== */
+@page { size: A4; margin: 12mm; }
+@media print {
+    .page-facture { background: none; padding: 0; }
+    .actions-facture { display: none; }
+    .facture { box-shadow: none; border-radius: 0; padding: 0; max-width: none; animation: none; }
+    .facture-lignes th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .facture-total .nombre, .facture-parties > div:last-child { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+
+/* Tampon de paiement */
+.tampon {
+    display: inline-block; margin-left: 0.5rem; padding: 0.1rem 0.7rem;
+    border: 2px solid; border-radius: 6px; font-weight: 700; font-size: 0.85rem;
+    transform: rotate(-2deg);
+}
+.tampon-payee { color: var(--succes); border-color: var(--succes); }
+.tampon-a-regler { color: var(--promo); border-color: var(--promo); }

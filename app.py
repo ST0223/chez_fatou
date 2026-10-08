@@ -1,4 +1,9 @@
 import os
+import re
+import secrets
+import unicodedata
+import uuid
+from urllib.parse import quote
 from datetime import date, datetime, timedelta
 from functools import wraps
 from flask import Flask, render_template, request, redirect, url_for, flash, abort, session
@@ -18,6 +23,9 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = os.getenv("COOKIE_SECURE") == "1"
 
+# Taille maximale d'un envoi (photos de plats) : 3 Mo
+app.config["MAX_CONTENT_LENGTH"] = 3 * 1024 * 1024
+
 # Protection CSRF : chaque formulaire POST doit contenir un jeton secret
 csrf = CSRFProtect(app)
 
@@ -25,6 +33,71 @@ csrf = CSRFProtect(app)
 MAX_ECHECS_CONNEXION = 5
 DUREE_BLOCAGE = timedelta(minutes=15)
 echecs_connexion = {}   # identifiant → liste des dates des échecs récents
+
+# ===== Le restaurant (textes et coordonnées : À REMPLACER par les vraies) =====
+
+RESTAURANT = {
+    "nom": "Chez Fatou",
+    "slogan": "La teranga dans chaque assiette",
+    "adresse": "12 rue des Baobabs, Plateau, Dakar",
+    "telephone": "+221 33 000 00 00",
+    "telephone_lien": "+221330000000",
+    "whatsapp": "221770000000",                       # numéro au format international, sans + ni espaces
+    "facebook": "https://www.facebook.com/",
+    "tiktok": "https://www.tiktok.com/",
+    "horaires": [
+        ("Mardi – Dimanche", "12h00 – 15h00"),
+        ("Mardi – Dimanche", "19h00 – 23h00"),
+        ("Lundi", "Fermé"),
+    ],
+    # Numéros marchands où les clients envoient leur paiement (À REMPLACER par les vrais)
+    "numero_orange_money": "+221 77 000 00 00",
+    "numero_wave": "+221 77 000 00 00",
+    # Mentions légales des factures : à demander au comptable et à remplacer
+    "ninea": "000000000",
+    "rccm": "SN-DKR-0000-X-00000",
+}
+
+# Position du restaurant sur la carte (latitude, longitude)
+POSITION_RESTAURANT = (14.6680, -17.4370)
+
+# Les zones de livraison : nom → (latitude, longitude) approximatives, pour la carte
+ZONES = {
+    "Plateau": (14.6680, -17.4370),
+    "Médina": (14.6830, -17.4470),
+    "Fann – Point E": (14.6930, -17.4650),
+    "Mermoz": (14.7080, -17.4750),
+    "Ouakam": (14.7240, -17.4920),
+    "Almadies": (14.7440, -17.5150),
+    "Sicap Liberté": (14.7170, -17.4600),
+    "HLM": (14.7090, -17.4440),
+    "Grand Yoff": (14.7340, -17.4520),
+    "Parcelles Assainies": (14.7620, -17.4420),
+    "Yoff": (14.7570, -17.4790),
+    "Pikine": (14.7560, -17.3910),
+    "Guédiawaye": (14.7760, -17.3950),
+}
+
+# La zone attribuée quand l'adresse ne contient aucun quartier connu
+AUTRE_ZONE = "Autre zone"
+
+# Les mots qui permettent de reconnaître chaque zone dans une adresse (sans accents ni majuscules).
+# Quelques quartiers voisins sont rattachés à la zone la plus proche (approximation à ajuster).
+MOTS_DES_ZONES = {
+    "Plateau": ["plateau", "sandaga", "kermel", "independance"],
+    "Médina": ["medina", "gueule tapee", "fass", "colobane"],
+    "Fann – Point E": ["fann", "point e", "amitie"],
+    "Mermoz": ["mermoz", "sacre coeur"],
+    "Ouakam": ["ouakam"],
+    "Almadies": ["almadies", "ngor", "virage"],
+    "Sicap Liberté": ["sicap", "liberte", "dieuppeul"],
+    "HLM": ["hlm"],
+    "Grand Yoff": ["grand yoff", "patte d oie"],
+    "Parcelles Assainies": ["parcelles", "unite"],
+    "Yoff": ["yoff"],
+    "Pikine": ["pikine", "thiaroye"],
+    "Guédiawaye": ["guediawaye", "golf sud"],
+}
 
 # Les statuts possibles d'une commande, dans l'ordre (valeur en base → texte affiché)
 STATUTS = {
@@ -34,11 +107,36 @@ STATUTS = {
     "livree": "Livrée / remise",
 }
 
+# Les modes de paiement proposés (valeur en base → texte affiché)
+MODES_PAIEMENT = {
+    "especes": "Espèces",
+    "orange_money": "Orange Money",
+    "wave": "Wave",
+}
+# En livraison, c'est le livreur qui note le mode de paiement à l'arrivée : en attendant, « à déterminer »
+A_DETERMINER = "a_determiner"
+LIBELLES_PAIEMENT = {A_DETERMINER: "À déterminer à la livraison", **MODES_PAIEMENT}
+
+# Le bouton « étape suivante » de chaque statut de commande
+ETAPE_SUIVANTE = {
+    "nouvelle": ("en_preparation", "Lancer la préparation"),
+    "en_preparation": ("prete", "Marquer prête"),
+    "prete": ("livree", "Marquer remise"),
+}
+
 # Les onglets de la page Commandes (nom dans l'adresse → condition SQL)
 VUES = {
     "en_cours": "c.statut <> 'livree'",
     "livrees": "c.statut = 'livree'",
     "toutes": "1 = 1",
+    "a_livrer": "c.mode = 'livraison' AND c.statut <> 'livree'",   # utilisée par la page Livraisons
+}
+
+# Les onglets de la page Avis
+VUES_AVIS = {
+    "a_moderer": "publie = FALSE",
+    "publies": "publie = TRUE",
+    "tous": "1 = 1",
 }
 
 # ===== Réglages des réservations (modifiables) =====
@@ -71,7 +169,20 @@ VUES_RESERVATIONS = {
 
 NOMS_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
 
-# ===== Filtres pour les modèles HTML =====
+# ===== Réglages des plats =====
+
+REMISE_MAX = 70                                   # promotion maximale, en %
+NOTE_MIN, NOTE_MAX = 3.0, 5.0                     # les étoiles vont de 3 à 5
+DOSSIER_UPLOADS = os.path.join(app.static_folder, "uploads", "plats")
+# Formats d'image acceptés : extension → premiers octets du fichier (sa « signature »)
+FORMATS_IMAGE = {
+    "jpg": [b"\xff\xd8\xff"],
+    "jpeg": [b"\xff\xd8\xff"],
+    "png": [b"\x89PNG\r\n\x1a\n"],
+    "webp": [b"RIFF"],
+}
+
+# ===== Filtres et variables communes aux modèles HTML =====
 
 @app.template_filter("date_fr")
 def date_fr(valeur):
@@ -86,35 +197,98 @@ def format_heure(valeur):
     heures, minutes = valeur.split(":")
     return f"{int(heures)}h{minutes}"
 
+@app.template_filter("fcfa")
+def format_fcfa(valeur):
+    # 12500 → « 12 500 FCFA » (espace insécable : le montant ne se coupe jamais en fin de ligne)
+    return f"{int(valeur):,}".replace(",", " ") + " FCFA"
+
+@app.template_filter("numero_facture")
+def numero_facture(commande):
+    # Commande n°7 passée en 2026 → « F2026-00007 »
+    return f"F{commande['date_commande'].year}-{commande['id']:05d}"
+
+def numero_whatsapp(telephone):
+    """« 77 123 45 67 » → « 221771234567 » : le format attendu par les liens wa.me."""
+    chiffres = "".join(caractere for caractere in telephone if caractere.isdigit())
+    if chiffres.startswith("00"):
+        chiffres = chiffres[2:]
+    if len(chiffres) == 9:          # numéro sénégalais sans indicatif
+        chiffres = "221" + chiffres
+    return chiffres
+
+@app.template_filter("lien_whatsapp_facture")
+def lien_whatsapp_facture(commande):
+    """Lien qui ouvre WhatsApp vers le client, avec un message prêt à envoyer."""
+    lien_facture = url_for("facture", jeton=commande["jeton_facture"], _external=True)
+    message = (
+        f"Bonjour {commande['nom_client']}, merci pour votre commande ! "
+        f"Voici votre facture {RESTAURANT['nom']} n°{numero_facture(commande)} d'un montant de {format_fcfa(commande['total'])} : "
+        f"{lien_facture}"
+    )
+    return f"https://wa.me/{numero_whatsapp(commande['telephone'])}?text={quote(message)}"
+
+@app.context_processor
+def variables_communes():
+    return {"restaurant": RESTAURANT, "annee": date.today().year, "aujourdhui": date.today(),
+            "modes_paiement": MODES_PAIEMENT, "libelles_paiement": LIBELLES_PAIEMENT}
+
+# ===== Les plats : prix final et présentation =====
+
+def prix_final(plat):
+    """Prix après promotion, arrondi au franc. C'est TOUJOURS ce prix qui est facturé."""
+    return round(plat["prix"] * (100 - plat["remise"]) / 100)
+
+def preparer_plat(plat):
+    plat["note"] = float(plat["note"])
+    plat["prix_final"] = prix_final(plat)
+    return plat
+
 # ===== Accès à la base de données =====
 
-def lire_plats():
+def lire_plats(recherche=""):
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
-    curseur.execute("SELECT id, nom, prix FROM plats ORDER BY nom")
-    plats = curseur.fetchall()
+    if recherche:
+        # On échappe % et _ : pour LIKE, ce sont des jokers
+        motif = "%" + recherche.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        curseur.execute(
+            "SELECT * FROM plats WHERE nom LIKE %s OR description LIKE %s ORDER BY nom",
+            (motif, motif),
+        )
+    else:
+        curseur.execute("SELECT * FROM plats ORDER BY nom")
+    plats = [preparer_plat(plat) for plat in curseur.fetchall()]
     connexion.close()
     return plats
 
 def lire_plat(id_plat):
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
-    curseur.execute("SELECT id, nom, prix FROM plats WHERE id = %s", (id_plat,))
+    curseur.execute("SELECT * FROM plats WHERE id = %s", (id_plat,))
     plat = curseur.fetchone()
     connexion.close()
-    return plat
+    return preparer_plat(plat) if plat else None
 
-def enregistrer_plat(nom, prix):
+def enregistrer_plat(plat):
     connexion = connecter()
     curseur = connexion.cursor()
-    curseur.execute("INSERT INTO plats (nom, prix) VALUES (%s, %s)", (nom, prix))
+    curseur.execute(
+        "INSERT INTO plats (nom, description, prix, remise, note, image) VALUES (%s, %s, %s, %s, %s, %s)",
+        (plat["nom"], plat["description"], plat["prix"], plat["remise"], plat["note"], plat["image"]),
+    )
     connexion.commit()
     connexion.close()
 
-def mettre_a_jour_plat(id_plat, nom, prix):
+def mettre_a_jour_plat(id_plat, plat):
     connexion = connecter()
     curseur = connexion.cursor()
-    curseur.execute("UPDATE plats SET nom = %s, prix = %s WHERE id = %s", (nom, prix, id_plat))
+    curseur.execute(
+        """
+        UPDATE plats SET nom = %s, description = %s, prix = %s, remise = %s, note = %s, image = %s
+        WHERE id = %s
+        """,
+        (plat["nom"], plat["description"], plat["prix"], plat["remise"], plat["note"], plat["image"], id_plat),
+    )
     connexion.commit()
     connexion.close()
 
@@ -129,14 +303,20 @@ def enregistrer_commande(commande, lignes):
     connexion = connecter()
     try:
         curseur = connexion.cursor()
+        # Le jeton secret de la facture : 32 caractères aléatoires, impossibles à deviner
         curseur.execute(
-            "INSERT INTO commandes (nom_client, telephone, mode, adresse, total) VALUES (%s, %s, %s, %s, %s)",
-            (commande["nom_client"], commande["telephone"], commande["mode"], commande["adresse"], commande["total"]),
+            """
+            INSERT INTO commandes (nom_client, telephone, mode, zone, adresse, total, paiement, jeton_facture)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            """,
+            (commande["nom_client"], commande["telephone"], commande["mode"], commande["zone"],
+             commande["adresse"], commande["total"], commande["paiement"], secrets.token_hex(16)),
         )
         id_commande = curseur.lastrowid
+        # Le prix enregistré est le prix APRÈS promotion : c'est celui que le client paie
         curseur.executemany(
             "INSERT INTO lignes_commande (commande_id, plat_id, nom_plat, prix_unitaire, quantite) VALUES (%s, %s, %s, %s, %s)",
-            [(id_commande, ligne["plat"]["id"], ligne["plat"]["nom"], ligne["plat"]["prix"], ligne["quantite"])
+            [(id_commande, ligne["plat"]["id"], ligne["plat"]["nom"], ligne["plat"]["prix_final"], ligne["quantite"])
              for ligne in lignes],
         )
         connexion.commit()
@@ -147,11 +327,19 @@ def enregistrer_commande(commande, lignes):
     finally:
         connexion.close()
 
-def lire_commande(id_commande):
+def lire_commande(id_commande=None, jeton=None):
+    """Une commande et ses lignes, retrouvée par son numéro OU par le jeton secret de sa facture."""
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
-    curseur.execute("SELECT * FROM commandes WHERE id = %s", (id_commande,))
+    if jeton is not None:
+        curseur.execute("SELECT * FROM commandes WHERE jeton_facture = %s", (jeton,))
+    else:
+        curseur.execute("SELECT * FROM commandes WHERE id = %s", (id_commande,))
     commande = curseur.fetchone()
+    if commande is None:
+        connexion.close()
+        return None, []
+    id_commande = commande["id"]
     curseur.execute(
         "SELECT nom_plat, prix_unitaire, quantite FROM lignes_commande WHERE commande_id = %s ORDER BY id",
         (id_commande,),
@@ -160,14 +348,17 @@ def lire_commande(id_commande):
     connexion.close()
     return commande, lignes
 
-def lire_commandes(vue):
+def lire_commandes(vue, limite=None):
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
+    # LEFT JOIN : on garde aussi les commandes SANS livreur (le livreur vaut alors NULL)
     curseur.execute(f"""
-        SELECT c.id, c.nom_client, c.telephone, c.mode, c.adresse, c.total, c.statut, c.date_commande,
+        SELECT c.id, c.nom_client, c.telephone, c.mode, c.zone, c.adresse, c.total, c.statut, c.date_commande,
+               c.paiement, c.payee, c.jeton_facture, c.livreur_id, lv.nom AS livreur_nom, lv.telephone AS livreur_telephone,
                l.nom_plat, l.quantite
         FROM commandes c
         JOIN lignes_commande l ON l.commande_id = c.id
+        LEFT JOIN livreurs lv ON lv.id = c.livreur_id
         WHERE {VUES[vue]}
         ORDER BY c.date_commande DESC, c.id DESC, l.id
     """)
@@ -184,14 +375,30 @@ def lire_commandes(vue):
                 "nom_client": ligne["nom_client"],
                 "telephone": ligne["telephone"],
                 "mode": ligne["mode"],
+                "zone": ligne["zone"],
                 "adresse": ligne["adresse"],
                 "total": ligne["total"],
                 "statut": ligne["statut"],
                 "date_commande": ligne["date_commande"],
+                "paiement": ligne["paiement"],
+                "payee": bool(ligne["payee"]),
+                "jeton_facture": ligne["jeton_facture"],
+                "livreur_id": ligne["livreur_id"],
+                "livreur_nom": ligne["livreur_nom"],
+                "livreur_telephone": ligne["livreur_telephone"],
                 "lignes": [],
             }
         commandes[id_commande]["lignes"].append({"nom_plat": ligne["nom_plat"], "quantite": ligne["quantite"]})
-    return list(commandes.values())
+    commandes = list(commandes.values())
+    return commandes[:limite] if limite else commandes
+
+def compter_commandes():
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT SUM(statut <> 'livree'), SUM(statut = 'livree'), COUNT(*) FROM commandes")
+    en_cours, livrees, toutes = (int(n or 0) for n in curseur.fetchone())
+    connexion.close()
+    return {"en_cours": en_cours, "livrees": livrees, "toutes": toutes}
 
 def changer_statut_en_base(id_commande, statut):
     connexion = connecter()
@@ -260,6 +467,29 @@ def lire_reservations(vue):
     connexion.close()
     return reservations
 
+def lire_reservations_du_jour():
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute(
+        "SELECT * FROM reservations WHERE date_reservation = CURDATE() AND statut <> 'annulee' ORDER BY heure"
+    )
+    reservations = curseur.fetchall()
+    connexion.close()
+    return reservations
+
+def compter_reservations():
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("""
+        SELECT SUM(date_reservation >= CURDATE() AND statut <> 'annulee'),
+               SUM(date_reservation < CURDATE() AND statut <> 'annulee'),
+               SUM(statut = 'annulee')
+        FROM reservations
+    """)
+    a_venir, passees, annulees = (int(n or 0) for n in curseur.fetchone())
+    connexion.close()
+    return {"a_venir": a_venir, "passees": passees, "annulees": annulees}
+
 def lire_remplissage():
     """Nombre de couverts réservés pour chacun des prochains créneaux."""
     connexion = connecter()
@@ -287,6 +517,196 @@ def changer_statut_reservation_en_base(id_reservation, statut):
     connexion.close()
     return trouvee
 
+def lire_statistiques():
+    """Les chiffres du tableau de bord, en une seule requête."""
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute("""
+        SELECT
+          (SELECT COUNT(*) FROM commandes WHERE DATE(date_commande) = CURDATE()) AS commandes_jour,
+          (SELECT COALESCE(SUM(total), 0) FROM commandes WHERE DATE(date_commande) = CURDATE()) AS recette_jour,
+          (SELECT COUNT(*) FROM commandes WHERE statut <> 'livree') AS commandes_a_traiter,
+          (SELECT COUNT(*) FROM reservations
+             WHERE date_reservation = CURDATE() AND statut <> 'annulee') AS reservations_jour,
+          (SELECT COALESCE(SUM(personnes), 0) FROM reservations
+             WHERE date_reservation = CURDATE() AND statut <> 'annulee') AS couverts_jour,
+          (SELECT COUNT(*) FROM reservations
+             WHERE statut = 'en_attente' AND date_reservation >= CURDATE()) AS reservations_a_confirmer,
+          (SELECT COUNT(*) FROM commandes
+             WHERE mode = 'livraison' AND statut <> 'livree') AS livraisons_en_cours,
+          (SELECT COUNT(*) FROM commandes
+             WHERE mode = 'livraison' AND statut <> 'livree' AND livreur_id IS NULL) AS livraisons_a_assigner,
+          (SELECT COUNT(*) FROM livreurs WHERE disponible = TRUE) AS livreurs_disponibles,
+          (SELECT COUNT(*) FROM livreurs) AS livreurs_total,
+          (SELECT COUNT(*) FROM avis WHERE publie = FALSE) AS avis_a_moderer,
+          (SELECT COALESCE(ROUND(AVG(note_plat) * 10), 0) FROM avis) AS note_moyenne_x10
+    """)
+    statistiques = {cle: int(valeur) for cle, valeur in curseur.fetchone().items()}
+    connexion.close()
+    # La moyenne arrive multipliée par 10 (entier) : on la remet sous forme 4.3
+    statistiques["note_moyenne"] = statistiques.pop("note_moyenne_x10") / 10
+    return statistiques
+
+def lire_livreurs():
+    """Les livreurs, avec le nombre de courses en cours (commandes à livrer qui leur sont confiées)."""
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute("""
+        SELECT lv.*, COUNT(c.id) AS courses
+        FROM livreurs lv
+        LEFT JOIN commandes c ON c.livreur_id = lv.id AND c.statut <> 'livree'
+        GROUP BY lv.id
+        ORDER BY lv.nom
+    """)
+    livreurs = curseur.fetchall()
+    connexion.close()
+    for livreur in livreurs:
+        livreur["zones"] = livreur["zones"].split(",")       # « Plateau,Médina » → ["Plateau", "Médina"]
+        livreur["disponible"] = bool(livreur["disponible"])
+        livreur["etat"] = "pause" if not livreur["disponible"] else ("course" if livreur["courses"] else "libre")
+    return livreurs
+
+def livreurs_conseilles(livreurs, zone):
+    """Les livreurs triés du plus adapté au moins adapté pour une zone :
+    disponibles ET qui couvrent la zone d'abord, puis disponibles, puis en pause."""
+    def score(livreur):
+        return (not livreur["disponible"], zone not in livreur["zones"], livreur["courses"])
+    return sorted(livreurs, key=score)
+
+def lire_livreur(id_livreur):
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute("SELECT * FROM livreurs WHERE id = %s", (id_livreur,))
+    livreur = curseur.fetchone()
+    connexion.close()
+    return livreur
+
+def mettre_a_jour_livreur(id_livreur, position, disponible):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("UPDATE livreurs SET position = %s, disponible = %s WHERE id = %s", (position, disponible, id_livreur))
+    connexion.commit()
+    connexion.close()
+
+def marquer_paiement_en_base(id_commande, payee, paiement=None):
+    """Marque une commande payée (ou non). Si un mode de paiement est donné, il est enregistré aussi
+    (cas des livraisons : le livreur indique comment le client a payé)."""
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT id FROM commandes WHERE id = %s", (id_commande,))
+    trouvee = curseur.fetchone() is not None
+    if trouvee:
+        if paiement:
+            curseur.execute("UPDATE commandes SET payee = %s, paiement = %s WHERE id = %s", (payee, paiement, id_commande))
+        else:
+            curseur.execute("UPDATE commandes SET payee = %s WHERE id = %s", (payee, id_commande))
+        connexion.commit()
+    connexion.close()
+    return trouvee
+
+def commande_a_determiner(id_commande):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT paiement FROM commandes WHERE id = %s", (id_commande,))
+    ligne = curseur.fetchone()
+    connexion.close()
+    return ligne is not None and ligne[0] == A_DETERMINER
+
+def assigner_livreur_en_base(id_commande, id_livreur):
+    """Confie une commande en livraison à un livreur (ou la libère si id_livreur vaut None)."""
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT id FROM commandes WHERE id = %s AND mode = 'livraison'", (id_commande,))
+    trouvee = curseur.fetchone() is not None
+    if trouvee:
+        curseur.execute("UPDATE commandes SET livreur_id = %s WHERE id = %s", (id_livreur, id_commande))
+        connexion.commit()
+    connexion.close()
+    return trouvee
+
+def enregistrer_avis(avis):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute(
+        """
+        INSERT INTO avis (nom_client, telephone, zone, plat_id, nom_plat, note_plat, note_livraison, commentaire)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (avis["nom_client"], avis["telephone"], avis["zone"], avis["plat_id"], avis["nom_plat"],
+         avis["note_plat"], avis["note_livraison"], avis["commentaire"]),
+    )
+    connexion.commit()
+    connexion.close()
+
+def lire_avis(vue="publies", limite=None):
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    requete = f"SELECT * FROM avis WHERE {VUES_AVIS[vue]} ORDER BY date_avis DESC"
+    if limite:
+        requete += f" LIMIT {int(limite)}"
+    curseur.execute(requete)
+    avis = curseur.fetchall()
+    connexion.close()
+    return avis
+
+def lire_statistiques_avis(seulement_publies=False):
+    """Moyennes générales, par plat et par zone de livraison."""
+    filtre = "WHERE publie = TRUE" if seulement_publies else ""
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute(f"""
+        SELECT COUNT(*) AS nombre, AVG(note_plat) AS moyenne_plats,
+               AVG(note_livraison) AS moyenne_livraison, COUNT(note_livraison) AS nombre_livraison
+        FROM avis {filtre}
+    """)
+    general = curseur.fetchone()
+    curseur.execute(f"""
+        SELECT nom_plat, COUNT(*) AS nombre, AVG(note_plat) AS moyenne
+        FROM avis {filtre}
+        GROUP BY nom_plat ORDER BY moyenne DESC, nombre DESC
+    """)
+    par_plat = curseur.fetchall()
+    curseur.execute(f"""
+        SELECT zone, COUNT(note_livraison) AS nombre, AVG(note_livraison) AS moyenne
+        FROM avis
+        WHERE note_livraison IS NOT NULL {"AND publie = TRUE" if seulement_publies else ""}
+        GROUP BY zone ORDER BY moyenne DESC, nombre DESC
+    """)
+    par_zone = curseur.fetchall()
+    connexion.close()
+
+    def en_nombre(valeur):
+        return round(float(valeur), 1) if valeur is not None else None
+
+    general = {"nombre": general["nombre"], "nombre_livraison": general["nombre_livraison"],
+               "moyenne_plats": en_nombre(general["moyenne_plats"]),
+               "moyenne_livraison": en_nombre(general["moyenne_livraison"])}
+    for ligne in par_plat + par_zone:
+        ligne["moyenne"] = en_nombre(ligne["moyenne"])
+    return {"general": general, "par_plat": par_plat, "par_zone": par_zone}
+
+def compter_avis():
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT SUM(publie = FALSE), SUM(publie = TRUE), COUNT(*) FROM avis")
+    a_moderer, publies, tous = (int(n or 0) for n in curseur.fetchone())
+    connexion.close()
+    return {"a_moderer": a_moderer, "publies": publies, "tous": tous}
+
+def moderer_avis_en_base(id_avis, action):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT id FROM avis WHERE id = %s", (id_avis,))
+    trouve = curseur.fetchone() is not None
+    if trouve:
+        if action == "supprimer":
+            curseur.execute("DELETE FROM avis WHERE id = %s", (id_avis,))
+        else:
+            curseur.execute("UPDATE avis SET publie = %s WHERE id = %s", (action == "publier", id_avis))
+        connexion.commit()
+    connexion.close()
+    return trouve
+
 def lire_utilisateur(identifiant):
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
@@ -294,6 +714,35 @@ def lire_utilisateur(identifiant):
     utilisateur = curseur.fetchone()
     connexion.close()
     return utilisateur
+
+# ===== Photos des plats =====
+
+def enregistrer_image(fichier):
+    """Vérifie et enregistre une photo envoyée. Renvoie son chemin dans static/, ou lève ValueError."""
+    extension = fichier.filename.rsplit(".", 1)[-1].lower() if "." in fichier.filename else ""
+    if extension not in FORMATS_IMAGE:
+        raise ValueError("La photo doit être au format JPG, PNG ou WEBP.")
+
+    # On vérifie le CONTENU du fichier, pas seulement son nom (un .jpg peut cacher autre chose)
+    debut = fichier.stream.read(12)
+    fichier.stream.seek(0)
+    if not any(debut.startswith(signature) for signature in FORMATS_IMAGE[extension]):
+        raise ValueError("Ce fichier n'est pas une image valide.")
+    if extension == "webp" and debut[8:12] != b"WEBP":
+        raise ValueError("Ce fichier n'est pas une image valide.")
+
+    # Nom aléatoire : jamais le nom choisi par l'utilisateur
+    nom = f"{uuid.uuid4().hex}.{extension}"
+    os.makedirs(DOSSIER_UPLOADS, exist_ok=True)
+    fichier.save(os.path.join(DOSSIER_UPLOADS, nom))
+    return f"uploads/plats/{nom}"
+
+def supprimer_image(chemin):
+    # On ne supprime que les photos envoyées depuis le site, jamais celles fournies avec le projet
+    if chemin and chemin.startswith("uploads/plats/"):
+        fichier = os.path.join(app.static_folder, *chemin.split("/"))
+        if os.path.isfile(fichier):
+            os.remove(fichier)
 
 # ===== Protection des pages =====
 
@@ -308,15 +757,63 @@ def connexion_requise(vue):
 
 # ===== Validation =====
 
-def valider_plat(nom, prix):
+def valider_plat(formulaire):
     erreurs = []
+
+    nom = formulaire.get("nom", "").strip()
     if not nom:
         erreurs.append("Le nom du plat est obligatoire.")
     elif len(nom) > 100:
         erreurs.append("Le nom ne doit pas dépasser 100 caractères.")
+
+    description = formulaire.get("description", "").strip()
+    if len(description) > 255:
+        erreurs.append("La description ne doit pas dépasser 255 caractères.")
+
+    prix = formulaire.get("prix", "").strip()
     if not prix.isdigit() or int(prix) <= 0:
         erreurs.append("Le prix doit être un nombre entier supérieur à 0.")
-    return erreurs
+
+    remise = formulaire.get("remise", "").strip() or "0"
+    if not remise.isdigit() or int(remise) > REMISE_MAX:
+        erreurs.append(f"La promotion doit être comprise entre 0 et {REMISE_MAX} %.")
+
+    note = formulaire.get("note", "").strip().replace(",", ".")
+    try:
+        note_valeur = round(float(note), 1)
+        if not NOTE_MIN <= note_valeur <= NOTE_MAX:
+            raise ValueError
+    except ValueError:
+        note_valeur = None
+        erreurs.append("La note doit être comprise entre 3 et 5 étoiles.")
+
+    plat = {
+        "nom": nom,
+        "description": description,
+        "prix": int(prix) if prix.isdigit() else 0,
+        "remise": int(remise) if remise.isdigit() else 0,
+        "note": note_valeur,
+    }
+    return erreurs, plat
+
+def simplifier(texte):
+    """« Grand-Yoff, près de l'école » → « grand yoff pres de l ecole » : sans accents, sans majuscules,
+    la ponctuation remplacée par des espaces. On peut alors comparer les mots facilement."""
+    texte = texte.replace("œ", "oe").replace("Œ", "oe").replace("æ", "ae").replace("Æ", "ae")   # ligatures
+    sans_accents = unicodedata.normalize("NFD", texte)
+    sans_accents = "".join(caractere for caractere in sans_accents if unicodedata.category(caractere) != "Mn")
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", sans_accents.lower()).split())
+
+def detecter_zone(adresse):
+    """Cherche un quartier connu dans l'adresse. Renvoie la zone trouvée, ou « Autre zone »."""
+    adresse = f" {simplifier(adresse)} "
+    # On teste les mots les plus longs d'abord : « grand yoff » doit passer avant « yoff »
+    mots = sorted(((mot, zone) for zone, liste in MOTS_DES_ZONES.items() for mot in liste),
+                  key=lambda paire: len(paire[0]), reverse=True)
+    for mot, zone in mots:
+        if f" {mot} " in adresse:
+            return zone
+    return AUTRE_ZONE
 
 def nom_valide(nom):
     return 0 < len(nom) <= 100
@@ -352,19 +849,34 @@ def valider_commande(formulaire, plats):
     if mode not in ("emporter", "livraison"):
         erreurs.append("Choisissez « à emporter » ou « livraison ».")
 
+    # À emporter : le client choisit son mode de paiement. En livraison : le livreur le notera à l'arrivée.
+    if mode == "livraison":
+        paiement = A_DETERMINER
+    else:
+        paiement = formulaire.get("paiement", "")
+        if paiement not in MODES_PAIEMENT:
+            erreurs.append("Choisissez votre mode de paiement : espèces, Orange Money ou Wave.")
+
     adresse = formulaire.get("adresse", "").strip()
     if mode == "livraison" and not adresse:
         erreurs.append("Indiquez l'adresse de livraison.")
     elif len(adresse) > 255:
         erreurs.append("L'adresse ne doit pas dépasser 255 caractères.")
 
-    # Le total est TOUJOURS calculé ici, avec les prix de la base
+    # La zone : celle choisie par le client si elle est valable, sinon on la déduit de l'adresse
+    zone = formulaire.get("zone", "")
+    if zone not in ZONES and zone != AUTRE_ZONE:
+        zone = detecter_zone(adresse)
+
+    # Le total est TOUJOURS calculé ici, avec les prix (promotions comprises) de la base
     commande = {
         "nom_client": nom_client,
         "telephone": telephone,
         "mode": mode,
+        "zone": zone if mode == "livraison" else None,
         "adresse": adresse if mode == "livraison" else None,
-        "total": sum(ligne["plat"]["prix"] * ligne["quantite"] for ligne in lignes),
+        "paiement": paiement,
+        "total": sum(ligne["plat"]["prix_final"] * ligne["quantite"] for ligne in lignes),
     }
     return erreurs, commande, lignes
 
@@ -420,15 +932,68 @@ def valider_reservation(formulaire):
     }
     return erreurs, reservation
 
+def valider_avis(formulaire, plats):
+    erreurs = []
+
+    nom_client = formulaire.get("nom_client", "").strip()
+    if not nom_valide(nom_client):
+        erreurs.append("Indiquez votre nom (100 caractères maximum).")
+
+    telephone = formulaire.get("telephone", "").strip()
+    if not telephone_valide(telephone):
+        erreurs.append("Indiquez un numéro de téléphone valide.")
+
+    zone = formulaire.get("zone", "")
+    if zone and zone not in ZONES and zone != AUTRE_ZONE:
+        erreurs.append("Zone de livraison inconnue.")
+
+    plats_par_id = {str(plat["id"]): plat for plat in plats}
+    plat = plats_par_id.get(formulaire.get("plat", ""))
+    if plat is None:
+        erreurs.append("Choisissez le plat que vous avez goûté.")
+
+    note_plat = formulaire.get("note_plat", "")
+    if note_plat not in ("1", "2", "3", "4", "5"):
+        erreurs.append("Donnez une note au plat (de 1 à 5 étoiles).")
+
+    # La note de livraison n'a de sens que si le client a été livré (zone choisie)
+    note_livraison = formulaire.get("note_livraison", "")
+    if zone and note_livraison not in ("1", "2", "3", "4", "5"):
+        erreurs.append("Donnez une note à la livraison (de 1 à 5 étoiles).")
+
+    commentaire = formulaire.get("commentaire", "").strip()
+    if len(commentaire) > 500:
+        erreurs.append("Le commentaire ne doit pas dépasser 500 caractères.")
+
+    avis = {
+        "nom_client": nom_client,
+        "telephone": telephone,
+        "zone": zone or None,
+        "plat_id": plat["id"] if plat else None,
+        "nom_plat": plat["nom"] if plat else "",
+        "note_plat": int(note_plat) if note_plat.isdigit() else None,
+        "note_livraison": int(note_livraison) if zone and note_livraison.isdigit() else None,
+        "commentaire": commentaire,
+    }
+    return erreurs, avis
+
 # ===== Pages publiques =====
 
 @app.route("/")
 def accueil():
-    return render_template("accueil.html")
+    plats = lire_plats()
+    signatures = sorted(plats, key=lambda plat: plat["note"], reverse=True)[:4]
+    promotions = [plat for plat in plats if plat["remise"] > 0]
+    return render_template("accueil.html", signatures=signatures, promotions=promotions)
 
 @app.route("/menu")
 def menu():
-    return render_template("menu.html", plats=lire_plats())
+    recherche = request.args.get("q", "").strip()[:100]
+    return render_template("menu.html", plats=lire_plats(recherche), recherche=recherche)
+
+@app.route("/notre-histoire")
+def histoire():
+    return render_template("histoire.html")
 
 @app.route("/commander", methods=["GET", "POST"])
 def commander():
@@ -440,8 +1005,16 @@ def commander():
         if not erreurs:
             session["derniere_commande"] = enregistrer_commande(commande, lignes)
             return redirect(url_for("confirmation_commande"))
+        formulaire = request.form
+    else:
+        # Depuis le menu, le bouton « Commander » d'un plat le pré-sélectionne : /commander?plat=3
+        formulaire = {}
+        plat_choisi = request.args.get("plat", "")
+        if plat_choisi.isdigit():
+            formulaire = {f"quantite_{plat_choisi}": "1"}
 
-    return render_template("commander.html", plats=plats, erreurs=erreurs, formulaire=request.form)
+    return render_template("commander.html", plats=plats, erreurs=erreurs, formulaire=formulaire, zones=ZONES,
+                           autre_zone=AUTRE_ZONE, mots_des_zones=MOTS_DES_ZONES)
 
 @app.route("/commande/confirmation")
 def confirmation_commande():
@@ -453,6 +1026,17 @@ def confirmation_commande():
     if commande is None:
         abort(404)
     return render_template("confirmation_commande.html", commande=commande, lignes=lignes)
+
+@app.route("/facture/<jeton>")
+def facture(jeton):
+    # Le jeton fait 32 caractères hexadécimaux : on refuse tout le reste sans même interroger la base
+    if len(jeton) != 32 or any(caractere not in "0123456789abcdef" for caractere in jeton):
+        abort(404)
+    commande, lignes = lire_commande(jeton=jeton)
+    if commande is None:
+        abort(404)
+    return render_template("facture.html", commande=commande, lignes=lignes,
+                           est_admin="utilisateur" in session)
 
 @app.route("/reserver", methods=["GET", "POST"])
 def reserver():
@@ -478,6 +1062,33 @@ def reserver():
         date_max=(aujourd_hui + timedelta(days=JOURS_A_L_AVANCE)).isoformat(),
     )
 
+@app.route("/avis", methods=["GET", "POST"])
+def avis():
+    plats = lire_plats()
+    erreurs = []
+    formulaire = request.form
+
+    if request.method == "POST":
+        # Champ piège, invisible pour les humains : s'il est rempli, c'est un robot.
+        # On fait semblant d'accepter, sans rien enregistrer.
+        if request.form.get("site_web"):
+            flash("Merci pour votre avis !")
+            return redirect(url_for("avis"))
+
+        erreurs, nouvel_avis = valider_avis(request.form, plats)
+        if not erreurs:
+            enregistrer_avis(nouvel_avis)
+            flash("Merci pour votre avis ! Il sera publié après relecture par notre équipe.")
+            return redirect(url_for("avis"))
+    else:
+        plat_choisi = request.args.get("plat", "")
+        formulaire = {"plat": plat_choisi} if plat_choisi.isdigit() else {}
+
+    return render_template(
+        "avis.html", plats=plats, zones=ZONES, autre_zone=AUTRE_ZONE, erreurs=erreurs, formulaire=formulaire,
+        avis_publies=lire_avis("publies", limite=12), statistiques=lire_statistiques_avis(seulement_publies=True),
+    )
+
 @app.route("/reservation/confirmation")
 def confirmation_reservation():
     id_reservation = session.get("derniere_reservation")
@@ -491,17 +1102,10 @@ def confirmation_reservation():
 
 # ===== Connexion / déconnexion =====
 
-@app.route("/admin")
-def admin():
-    # Porte d'entrée de Fatou : http://.../admin
-    if "utilisateur" in session:
-        return redirect(url_for("liste_commandes"))
-    return redirect(url_for("se_connecter"))
-
 @app.route("/admin/connexion", methods=["GET", "POST"])
 def se_connecter():
     if "utilisateur" in session:
-        return redirect(url_for("liste_commandes"))
+        return redirect(url_for("tableau_de_bord"))
 
     erreur = None
     identifiant = ""
@@ -524,19 +1128,37 @@ def se_connecter():
                 session.clear()
                 session["utilisateur"] = utilisateur["identifiant"]
                 flash(f"Bienvenue, {utilisateur['identifiant']} !")
-                return redirect(url_for("liste_commandes"))
+                return redirect(url_for("tableau_de_bord"))
 
             echecs.append(datetime.now())
             erreur = "Identifiant ou mot de passe incorrect."
         echecs_connexion[cle] = echecs
 
-    return render_template("connexion.html", erreur=erreur, identifiant=identifiant)
+    return render_template("admin/connexion.html", erreur=erreur, identifiant=identifiant)
 
 @app.route("/admin/deconnexion", methods=["POST"])
 def se_deconnecter():
     session.clear()
     flash("Vous êtes déconnecté.")
     return redirect(url_for("se_connecter"))
+
+# ===== Tableau de bord (réservé) =====
+
+@app.route("/admin")
+def tableau_de_bord():
+    # Porte d'entrée de Fatou : sans connexion, direction la page de connexion (sans message)
+    if "utilisateur" not in session:
+        return redirect(url_for("se_connecter"))
+    a_livrer = lire_commandes("a_livrer")
+    return render_template(
+        "admin/tableau_de_bord.html",
+        statistiques=lire_statistiques(),
+        commandes=lire_commandes("en_cours", limite=5),
+        reservations=lire_reservations_du_jour(),
+        sans_livreur=[commande for commande in a_livrer if not commande["livreur_id"]][:5],
+        derniers_avis=lire_avis("tous", limite=4),
+        statuts=STATUTS, etape_suivante=ETAPE_SUIVANTE, statuts_reservation=STATUTS_RESERVATION,
+    )
 
 # ===== Gestion des commandes (réservée) =====
 
@@ -546,7 +1168,114 @@ def liste_commandes():
     vue = request.args.get("vue", "en_cours")
     if vue not in VUES:
         vue = "en_cours"
-    return render_template("commandes.html", commandes=lire_commandes(vue), vue=vue, statuts=STATUTS)
+    return render_template(
+        "admin/commandes.html", commandes=lire_commandes(vue), vue=vue, compteurs=compter_commandes(),
+        statuts=STATUTS, etape_suivante=ETAPE_SUIVANTE,
+        livreurs=lire_livreurs(), livreurs_conseilles=livreurs_conseilles,
+    )
+
+@app.route("/admin/commandes/<int:id_commande>/paiement", methods=["POST"])
+@connexion_requise
+def marquer_paiement(id_commande):
+    payee = request.form.get("payee") == "1"
+    paiement = request.form.get("paiement", "")
+    if paiement and paiement not in MODES_PAIEMENT:
+        flash("Mode de paiement inconnu.")
+    elif payee and not paiement and commande_a_determiner(id_commande):
+        flash(f"Commande n°{id_commande} : indiquez comment le client a payé (espèces, Orange Money ou Wave).")
+    elif not marquer_paiement_en_base(id_commande, payee, paiement or None):
+        abort(404)
+    else:
+        mode = f" ({MODES_PAIEMENT[paiement]})" if paiement else ""
+        flash(f"Commande n°{id_commande} : {'paiement reçu' + mode if payee else 'paiement à régler'}.")
+    return redirect(retour_securise(url_for("liste_commandes")))
+
+@app.route("/admin/commandes/<int:id_commande>/livreur", methods=["POST"])
+@connexion_requise
+def assigner_livreur(id_commande):
+    choix = request.form.get("livreur_id", "")
+    id_livreur = int(choix) if choix.isdigit() else None
+    if id_livreur is not None and lire_livreur(id_livreur) is None:
+        flash("Livreur inconnu.")
+    elif not assigner_livreur_en_base(id_commande, id_livreur):
+        abort(404)
+    elif id_livreur is None:
+        flash(f"Commande n°{id_commande} : livreur retiré.")
+    else:
+        flash(f"Commande n°{id_commande} confiée à {lire_livreur(id_livreur)['nom']}.")
+    return redirect(retour_securise(url_for("liste_commandes")))
+
+# ===== Livraisons et livreurs (réservé) =====
+
+@app.route("/admin/livraisons")
+@connexion_requise
+def livraisons():
+    livreurs = lire_livreurs()
+    a_livrer = lire_commandes("a_livrer")
+
+    # Les points de la carte. Un petit décalage par livreur évite que deux points se superposent.
+    points_livreurs = []
+    for numero, livreur in enumerate(livreurs):
+        latitude, longitude = ZONES.get(livreur["position"], POSITION_RESTAURANT)
+        points_livreurs.append({
+            "nom": livreur["nom"], "etat": livreur["etat"], "position": livreur["position"],
+            "vehicule": livreur["vehicule"], "lat": latitude + 0.0025 * (numero % 3 - 1),
+            "lng": longitude + 0.0025 * (numero % 2),
+        })
+    points_clients = [
+        {"numero": commande["id"], "client": commande["nom_client"], "zone": commande["zone"],
+         "livreur": commande["livreur_nom"],
+         "lat": ZONES[commande["zone"]][0] - 0.002, "lng": ZONES[commande["zone"]][1] + 0.002}
+        for commande in a_livrer if commande["zone"] in ZONES
+    ]
+    carte = {"restaurant": {"lat": POSITION_RESTAURANT[0], "lng": POSITION_RESTAURANT[1]},
+             "livreurs": points_livreurs, "clients": points_clients}
+
+    return render_template(
+        "admin/livraisons.html", livreurs=livreurs, a_livrer=a_livrer, zones=ZONES, carte=carte,
+        statuts=STATUTS, livreurs_conseilles=livreurs_conseilles,
+    )
+
+@app.route("/admin/livreurs/<int:id_livreur>", methods=["POST"])
+@connexion_requise
+def modifier_livreur(id_livreur):
+    livreur = lire_livreur(id_livreur)
+    if livreur is None:
+        abort(404)
+    position = request.form.get("position", "")
+    if position not in ZONES:
+        flash("Position inconnue.")
+    else:
+        disponible = request.form.get("disponible") == "1"
+        mettre_a_jour_livreur(id_livreur, position, disponible)
+        flash(f"{livreur['nom']} : {position}, {'disponible' if disponible else 'en pause'}.")
+    return redirect(url_for("livraisons"))
+
+# ===== Avis des clients (réservé) =====
+
+@app.route("/admin/avis")
+@connexion_requise
+def liste_avis():
+    vue = request.args.get("vue", "a_moderer")
+    if vue not in VUES_AVIS:
+        vue = "a_moderer"
+    return render_template(
+        "admin/avis.html", avis=lire_avis(vue), vue=vue, compteurs=compter_avis(),
+        statistiques=lire_statistiques_avis(),
+    )
+
+@app.route("/admin/avis/<int:id_avis>", methods=["POST"])
+@connexion_requise
+def moderer_avis(id_avis):
+    action = request.form.get("action", "")
+    messages = {"publier": "publié", "masquer": "masqué", "supprimer": "supprimé"}
+    if action not in messages:
+        flash("Action inconnue.")
+    elif not moderer_avis_en_base(id_avis, action):
+        abort(404)
+    else:
+        flash(f"Avis n°{id_avis} {messages[action]}.")
+    return redirect(retour_securise(url_for("liste_avis")))
 
 @app.route("/admin/commandes/<int:id_commande>/statut", methods=["POST"])
 @connexion_requise
@@ -558,7 +1287,7 @@ def changer_statut(id_commande):
         abort(404)
     else:
         flash(f"Commande n°{id_commande} : {STATUTS[statut]}.")
-    return redirect(url_for("liste_commandes", vue=request.form.get("vue", "en_cours")))
+    return redirect(retour_securise(url_for("liste_commandes")))
 
 # ===== Gestion des réservations (réservée) =====
 
@@ -569,8 +1298,8 @@ def liste_reservations():
     if vue not in VUES_RESERVATIONS:
         vue = "a_venir"
     return render_template(
-        "reservations.html", reservations=lire_reservations(vue), remplissage=lire_remplissage(),
-        vue=vue, statuts=STATUTS_RESERVATION, capacite=CAPACITE_PAR_CRENEAU,
+        "admin/reservations.html", reservations=lire_reservations(vue), remplissage=lire_remplissage(),
+        vue=vue, compteurs=compter_reservations(), statuts=STATUTS_RESERVATION, capacite=CAPACITE_PAR_CRENEAU,
     )
 
 @app.route("/admin/reservations/<int:id_reservation>/statut", methods=["POST"])
@@ -583,58 +1312,77 @@ def changer_statut_reservation(id_reservation):
         abort(404)
     else:
         flash(f"Réservation n°{id_reservation} : {STATUTS_RESERVATION[statut]}.")
-    return redirect(url_for("liste_reservations", vue=request.form.get("vue", "a_venir")))
+    return redirect(retour_securise(url_for("liste_reservations")))
+
+def retour_securise(par_defaut):
+    """Après une action, revenir sur la page d'où elle vient (tableau de bord ou liste),
+    uniquement si c'est une page de notre site."""
+    precedente = request.referrer or ""
+    return precedente if precedente.startswith(request.host_url) else par_defaut
 
 # ===== Gestion des plats (réservée) =====
 
 @app.route("/admin/plats")
 @connexion_requise
 def gestion_plats():
-    return render_template("gestion_plats.html", plats=lire_plats())
+    return render_template("admin/gestion_plats.html", plats=lire_plats())
 
 @app.route("/admin/plats/ajouter", methods=["GET", "POST"])
 @connexion_requise
 def ajouter_plat():
     erreurs = []
-    nom = ""
-    prix = ""
+    plat = {"nom": "", "description": "", "prix": "", "remise": 0, "note": 4.5, "image": None}
 
     if request.method == "POST":
-        nom = request.form.get("nom", "").strip()
-        prix = request.form.get("prix", "").strip()
-        erreurs = valider_plat(nom, prix)
+        erreurs, plat = valider_plat(request.form)
+        plat["image"] = None
+        photo = request.files.get("photo")
+        if not erreurs and photo and photo.filename:
+            try:
+                plat["image"] = enregistrer_image(photo)
+            except ValueError as probleme:
+                erreurs.append(str(probleme))
 
         if not erreurs:
-            enregistrer_plat(nom, int(prix))
-            flash(f"« {nom} » a été ajouté au menu.")
+            enregistrer_plat(plat)
+            flash(f"« {plat['nom']} » a été ajouté au menu.")
             return redirect(url_for("gestion_plats"))
 
-    return render_template("formulaire_plat.html", titre="Ajouter un plat",
-                           bouton="Ajouter au menu", erreurs=erreurs, nom=nom, prix=prix)
+    return render_template("admin/formulaire_plat.html", titre="Ajouter un plat",
+                           bouton="Ajouter au menu", erreurs=erreurs, plat=plat)
 
 @app.route("/admin/plats/<int:id_plat>/modifier", methods=["GET", "POST"])
 @connexion_requise
 def modifier_plat(id_plat):
-    plat = lire_plat(id_plat)
-    if plat is None:
+    ancien = lire_plat(id_plat)
+    if ancien is None:
         abort(404)
 
     erreurs = []
-    nom = plat["nom"]
-    prix = str(plat["prix"])
+    plat = ancien
 
     if request.method == "POST":
-        nom = request.form.get("nom", "").strip()
-        prix = request.form.get("prix", "").strip()
-        erreurs = valider_plat(nom, prix)
+        erreurs, plat = valider_plat(request.form)
+        plat["id"] = id_plat
+        plat["image"] = ancien["image"]
+        photo = request.files.get("photo")
+        if not erreurs and photo and photo.filename:
+            try:
+                plat["image"] = enregistrer_image(photo)
+            except ValueError as probleme:
+                erreurs.append(str(probleme))
+        elif not erreurs and request.form.get("retirer_photo"):
+            plat["image"] = None
 
         if not erreurs:
-            mettre_a_jour_plat(id_plat, nom, int(prix))
-            flash(f"« {nom} » a été modifié.")
+            mettre_a_jour_plat(id_plat, plat)
+            if plat["image"] != ancien["image"]:
+                supprimer_image(ancien["image"])
+            flash(f"« {plat['nom']} » a été modifié.")
             return redirect(url_for("gestion_plats"))
 
-    return render_template("formulaire_plat.html", titre="Modifier un plat",
-                           bouton="Enregistrer", erreurs=erreurs, nom=nom, prix=prix)
+    return render_template("admin/formulaire_plat.html", titre="Modifier un plat",
+                           bouton="Enregistrer", erreurs=erreurs, plat=plat)
 
 @app.route("/admin/plats/<int:id_plat>/supprimer", methods=["GET", "POST"])
 @connexion_requise
@@ -645,10 +1393,11 @@ def supprimer_plat(id_plat):
 
     if request.method == "POST":
         effacer_plat(id_plat)
+        supprimer_image(plat["image"])
         flash(f"« {plat['nom']} » a été supprimé.")
         return redirect(url_for("gestion_plats"))
 
-    return render_template("supprimer_plat.html", plat=plat)
+    return render_template("admin/supprimer_plat.html", plat=plat)
 
 # ===== Pages d'erreur =====
 
@@ -656,10 +1405,12 @@ def supprimer_plat(id_plat):
 def erreur_csrf(erreur):
     flash("Le formulaire a expiré. Merci de réessayer.")
     # On ne renvoie vers la page précédente que si elle fait partie de notre site
-    precedente = request.referrer or ""
-    if precedente.startswith(request.host_url):
-        return redirect(precedente)
-    return redirect(url_for("accueil"))
+    return redirect(retour_securise(url_for("accueil")))
+
+@app.errorhandler(413)
+def fichier_trop_lourd(erreur):
+    flash("La photo est trop lourde (3 Mo maximum).")
+    return redirect(retour_securise(url_for("gestion_plats")))
 
 @app.errorhandler(404)
 def page_introuvable(erreur):

@@ -1,20 +1,44 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icone, carte_plat %}
 
-{% block titre %}Menu · Chez Fatou{% endblock %}
+{% block titre %}Menu · {{ restaurant.nom }}{% endblock %}
 
 {% block contenu %}
-    <h1>Notre menu</h1>
-    <ul class="menu">
-        {% for plat in plats %}
-            <li>
-                <span class="nom">{{ plat["nom"] }}</span>
-                <span class="pointilles"></span>
-                <span class="prix">{{ plat["prix"] }} FCFA</span>
-            </li>
-        {% endfor %}
-    </ul>
+<section class="bandeau-page">
+    <div class="conteneur">
+        <p class="surtitre entree">La carte</p>
+        <h1 class="entree" style="--delai: .1s">Notre menu</h1>
+        <p class="entree" style="--delai: .2s">Des recettes de famille, cuisinées chaque jour avec des produits frais.</p>
 
-    <p class="centre">
-        <a class="bouton" href="{{ url_for('commander') }}">Commander</a>
-    </p>
+        {# Sans JavaScript, le formulaire cherche côté serveur ; avec, le filtre est instantané #}
+        <form class="recherche recherche-centree entree" style="--delai: .3s" action="{{ url_for('menu') }}" method="get" role="search">
+            {{ icone("recherche", 20) }}
+            <label class="visuellement-cache" for="recherche-menu">Rechercher un plat</label>
+            <input id="recherche-menu" type="search" name="q" value="{{ recherche }}" maxlength="100"
+                   placeholder="Rechercher un plat ou un ingrédient…" data-recherche-instantanee>
+            <button class="bouton bouton-petit" type="submit">Rechercher</button>
+        </form>
+    </div>
+</section>
+
+<section class="section section-serree">
+    <div class="conteneur">
+        {% if recherche %}
+            <p class="resultat-recherche">
+                {{ plats|length }} résultat{% if plats|length > 1 %}s{% endif %} pour « {{ recherche }} »
+                · <a href="{{ url_for('menu') }}">Voir tout le menu</a>
+            </p>
+        {% endif %}
+
+        <div class="grille-plats grille-plats-menu">
+            {% for plat in plats %}{{ carte_plat(plat, (loop.index0 % 3) * 0.08) }}{% endfor %}
+        </div>
+
+        <div class="aucun-resultat" data-aucun-resultat {% if plats %}hidden{% endif %}>
+            {{ icone("recherche", 32) }}
+            <p>Aucun plat ne correspond à votre recherche.</p>
+            <a href="{{ url_for('menu') }}">Voir tout le menu</a>
+        </div>
+    </div>
+</section>
 {% endblock %}

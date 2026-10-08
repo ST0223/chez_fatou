@@ -1,0 +1,19 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone, photo, prix %}
+
+{% block titre %}Supprimer un plat{% endblock %}
+
+{% block contenu %}
+<div class="carte-suppression apparition">
+    {{ photo(plat, "suppression-photo") }}
+    <h1>Supprimer « {{ plat.nom }} » ?</h1>
+    <p>{{ prix(plat) }}</p>
+    <p class="discret">Le plat disparaîtra du menu. Les anciennes commandes gardent leur historique. Cette action est définitive.</p>
+
+    <form method="post" class="actions-formulaire actions-centre">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <a class="bouton bouton-contour" href="{{ url_for('gestion_plats') }}">Non, garder</a>
+        <button type="submit" class="bouton bouton-danger">{{ icone("poubelle", 18) }} Oui, supprimer</button>
+    </form>
+</div>
+{% endblock %}

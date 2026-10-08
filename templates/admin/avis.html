@@ -1,0 +1,100 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone, etoiles %}
+
+{% block titre %}Avis{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <p class="surtitre">Retours clients</p>
+        <h1>Avis</h1>
+    </div>
+</div>
+
+{% set general = statistiques.general %}
+<section class="grille-kpi grille-kpi-3">
+    <div class="kpi apparition">
+        <span class="kpi-haut"><span class="kpi-icone kpi-or">{{ icone("plat", 22) }}</span><span class="kpi-titre">Plats</span></span>
+        <span class="kpi-valeur">{% if general.moyenne_plats is not none %}{{ ('%.1f'|format(general.moyenne_plats))|replace('.', ',') }} / 5{% else %}–{% endif %}</span>
+        <span class="kpi-libelle">note moyenne des plats ({{ general.nombre }} avis)</span>
+    </div>
+    <div class="kpi apparition" style="--delai: .08s">
+        <span class="kpi-haut"><span class="kpi-icone kpi-vert">{{ icone("livraison", 22) }}</span><span class="kpi-titre">Livraisons</span></span>
+        <span class="kpi-valeur">{% if general.moyenne_livraison is not none %}{{ ('%.1f'|format(general.moyenne_livraison))|replace('.', ',') }} / 5{% else %}–{% endif %}</span>
+        <span class="kpi-libelle">note moyenne des livraisons ({{ general.nombre_livraison }} avis)</span>
+    </div>
+    <div class="kpi apparition" style="--delai: .16s">
+        <span class="kpi-haut"><span class="kpi-icone kpi-promo">{{ icone("etoile", 22) }}</span><span class="kpi-titre">Modération</span></span>
+        <span class="kpi-valeur">{{ compteurs.a_moderer }}</span>
+        <span class="kpi-libelle">avis à modérer</span>
+    </div>
+</section>
+
+<div class="admin-deux-colonnes">
+    <section class="panneau apparition">
+        <div class="panneau-entete"><h2>Par plat</h2></div>
+        {% for ligne in statistiques.par_plat %}
+            <div class="ligne-note">
+                <span>{{ ligne.nom_plat }}</span>
+                {{ etoiles(ligne.moyenne) }}
+                <span class="discret petit">{{ ligne.nombre }} avis</span>
+            </div>
+        {% else %}
+            <p class="vide">{{ icone("etoile", 22) }} Pas encore d'avis.</p>
+        {% endfor %}
+    </section>
+    <section class="panneau apparition" style="--delai: .1s">
+        <div class="panneau-entete"><h2>Livraison, par zone</h2></div>
+        {% for ligne in statistiques.par_zone %}
+            <div class="ligne-note">
+                <span>{{ ligne.zone }}</span>
+                {{ etoiles(ligne.moyenne) }}
+                <span class="discret petit">{{ ligne.nombre }} avis</span>
+            </div>
+        {% else %}
+            <p class="vide">{{ icone("livraison", 22) }} Pas encore d'avis sur les livraisons.</p>
+        {% endfor %}
+    </section>
+</div>
+
+<nav class="onglets-admin" aria-label="Filtrer les avis">
+    <a href="{{ url_for('liste_avis', vue='a_moderer') }}" {% if vue == 'a_moderer' %}aria-current="page"{% endif %}>À modérer <span>{{ compteurs.a_moderer }}</span></a>
+    <a href="{{ url_for('liste_avis', vue='publies') }}" {% if vue == 'publies' %}aria-current="page"{% endif %}>Publiés <span>{{ compteurs.publies }}</span></a>
+    <a href="{{ url_for('liste_avis', vue='tous') }}" {% if vue == 'tous' %}aria-current="page"{% endif %}>Tous <span>{{ compteurs.tous }}</span></a>
+</nav>
+
+<div class="grille-cartes-admin">
+    {% for un_avis in avis %}
+        <article class="carte-admin apparition" style="--delai: {{ (loop.index0 % 3) * 0.06 }}s">
+            <div class="carte-admin-entete">
+                <div>
+                    <strong>{{ un_avis.nom_client }}</strong>
+                    <span class="discret">{{ un_avis.date_avis.strftime("%d/%m à %H:%M") }}</span>
+                </div>
+                <span class="badge {% if un_avis.publie %}statut-confirmee{% else %}statut-en_attente{% endif %}">{% if un_avis.publie %}Publié{% else %}À modérer{% endif %}</span>
+            </div>
+            <p class="carte-admin-client">
+                {{ icone("telephone", 15) }} <a href="tel:{{ un_avis.telephone }}">{{ un_avis.telephone }}</a>
+                · {{ icone("lieu", 15) }} {{ un_avis.zone or "Pas de livraison" }}
+            </p>
+            <div class="notes-avis">
+                <p><span>{{ un_avis.nom_plat }}</span> {{ etoiles(un_avis.note_plat) }}</p>
+                {% if un_avis.note_livraison %}<p><span>Livraison</span> {{ etoiles(un_avis.note_livraison) }}</p>{% endif %}
+            </div>
+            {% if un_avis.commentaire %}<p class="carte-admin-message">« {{ un_avis.commentaire }} »</p>{% endif %}
+
+            <div class="carte-admin-pied carte-admin-pied-droite">
+                {% for action, libelle, style in ([("masquer", "Masquer", "bouton-contour")] if un_avis.publie else [("publier", "Publier", "")]) + [("supprimer", "Supprimer", "bouton-danger")] %}
+                    <form method="post" action="{{ url_for('moderer_avis', id_avis=un_avis.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="{{ action }}">
+                        <button type="submit" class="bouton bouton-mini {{ style }}">{{ libelle }}</button>
+                    </form>
+                {% endfor %}
+            </div>
+        </article>
+    {% else %}
+        <p class="vide vide-large">{{ icone("etoile", 26) }} Aucun avis ici pour le moment.</p>
+    {% endfor %}
+</div>
+{% endblock %}

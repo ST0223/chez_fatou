@@ -1,0 +1,25 @@
+{% extends "admin/base_admin.html" %}
+
+{% block titre %}Connexion{% endblock %}
+
+{% block porte %}
+<div class="carte-connexion entree">
+    <img class="connexion-logo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="{{ restaurant.nom }}" width="110" height="110">
+
+    {% for message in get_flashed_messages() %}<p class="message succes">{{ message }}</p>{% endfor %}
+    {% if erreur %}<p class="message erreur">{{ erreur }}</p>{% endif %}
+
+    <form method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="champ">
+            <label for="identifiant">Identifiant</label>
+            <input type="text" id="identifiant" name="identifiant" value="{{ identifiant }}" autocomplete="username" required autofocus>
+        </div>
+        <div class="champ">
+            <label for="mot_de_passe">Mot de passe</label>
+            <input type="password" id="mot_de_passe" name="mot_de_passe" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="bouton bouton-large">Se connecter</button>
+    </form>
+</div>
+{% endblock %}

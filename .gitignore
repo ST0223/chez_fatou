@@ -7,3 +7,16 @@ venv/
 # Fichiers temporaires de Python
 __pycache__/
 *.pyc
+
+# Photos envoyées depuis l'espace de gestion
+static/uploads/
+
+# Photos de plats trouvées sur Internet : pas les nôtres, on ne les republie pas
+static/images/plats/
+
+# Images d'inspiration et fichiers temporaires de Word
+*.jfif
+~$*
+
+# Dossier des images d'inspiration (pas les nôtres)
+inspiration/

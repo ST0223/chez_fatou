@@ -1,23 +1,28 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icone %}
 
-{% block titre %}Réservation enregistrée · Chez Fatou{% endblock %}
+{% block titre %}Réservation enregistrée · {{ restaurant.nom }}{% endblock %}
 
 {% block contenu %}
-    <h1>Merci {{ reservation["nom_client"] }} !</h1>
+<section class="section">
+    <div class="conteneur conteneur-etroit">
+        <div class="carte-confirmation apparition">
+            <span class="coche-animee" aria-hidden="true">{{ icone("check", 40) }}</span>
+            <h1>Merci {{ reservation.nom_client }} !</h1>
+            <p class="confirmation-intro">
+                Votre demande de réservation <strong>n°{{ reservation.id }}</strong> est enregistrée.<br>
+                Nous vous appellerons au <strong>{{ reservation.telephone }}</strong> pour la confirmer.
+            </p>
 
-    <p class="message succes">
-        Votre demande de réservation <strong>n°{{ reservation["id"] }}</strong> est enregistrée.<br>
-        Nous vous appellerons au {{ reservation["telephone"] }} pour la confirmer.
-    </p>
+            <ul class="details-resa">
+                <li>{{ icone("calendrier", 20) }} {{ reservation.date_reservation|date_fr }}</li>
+                <li>{{ icone("horloge", 20) }} Arrivée à {{ reservation.heure|heure }}</li>
+                <li>{{ icone("personnes", 20) }} {{ reservation.personnes }} personne{% if reservation.personnes > 1 %}s{% endif %}</li>
+                {% if reservation.message %}<li>💬 {{ reservation.message }}</li>{% endif %}
+            </ul>
 
-    <div class="carte-commande">
-        <p class="details">
-            📅 {{ reservation["date_reservation"] | date_fr }}<br>
-            🕖 Arrivée à {{ reservation["heure"] | heure }}<br>
-            👥 {{ reservation["personnes"] }} personne{% if reservation["personnes"] > 1 %}s{% endif %}
-            {% if reservation["message"] %}
-                <br>💬 {{ reservation["message"] }}
-            {% endif %}
-        </p>
+            <a class="bouton bouton-contour" href="{{ url_for('accueil') }}">Retour à l'accueil</a>
+        </div>
     </div>
+</section>
 {% endblock %}

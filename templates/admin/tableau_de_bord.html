@@ -1,0 +1,146 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone, etoiles %}
+
+{% block titre %}Tableau de bord{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <p class="surtitre">{{ aujourdhui|date_fr }}</p>
+        <h1>Bonjour {{ session.utilisateur|capitalize }} 👋</h1>
+    </div>
+    <a class="bouton bouton-petit" href="{{ url_for('ajouter_plat') }}">{{ icone("plus", 16) }} Ajouter un plat</a>
+</div>
+
+{# ===== Les chiffres clés ===== #}
+<section class="grille-kpi">
+    <a class="kpi apparition" href="{{ url_for('liste_commandes') }}">
+        <span class="kpi-haut"><span class="kpi-icone kpi-nuit">{{ icone("sac", 22) }}</span><span class="kpi-titre">Commandes</span></span>
+        <span class="kpi-valeur">{{ statistiques.commandes_a_traiter }}</span>
+        <span class="kpi-libelle">commande{% if statistiques.commandes_a_traiter > 1 %}s{% endif %} à traiter</span>
+    </a>
+    <div class="kpi apparition" style="--delai: .05s">
+        <span class="kpi-haut"><span class="kpi-icone kpi-or">{{ icone("argent", 22) }}</span><span class="kpi-titre">Recette du jour</span></span>
+        <span class="kpi-valeur">{{ statistiques.recette_jour|fcfa }}</span>
+        <span class="kpi-libelle">de commandes aujourd'hui ({{ statistiques.commandes_jour }})</span>
+    </div>
+    <a class="kpi apparition" style="--delai: .1s" href="{{ url_for('livraisons') }}">
+        <span class="kpi-haut"><span class="kpi-icone kpi-promo">{{ icone("livraison", 22) }}</span><span class="kpi-titre">Livraisons</span></span>
+        <span class="kpi-valeur">{{ statistiques.livraisons_en_cours }}</span>
+        <span class="kpi-libelle">livraison{% if statistiques.livraisons_en_cours > 1 %}s{% endif %} en cours{% if statistiques.livraisons_a_assigner %} · <strong class="alerte">{{ statistiques.livraisons_a_assigner }} sans livreur</strong>{% endif %}</span>
+    </a>
+    <a class="kpi apparition" style="--delai: .15s" href="{{ url_for('livraisons') }}">
+        <span class="kpi-haut"><span class="kpi-icone kpi-vert">{{ icone("personnes", 22) }}</span><span class="kpi-titre">Livreurs</span></span>
+        <span class="kpi-valeur">{{ statistiques.livreurs_disponibles }} / {{ statistiques.livreurs_total }}</span>
+        <span class="kpi-libelle">livreurs disponibles</span>
+    </a>
+    <a class="kpi apparition" style="--delai: .2s" href="{{ url_for('liste_reservations') }}">
+        <span class="kpi-haut"><span class="kpi-icone kpi-nuit">{{ icone("calendrier", 22) }}</span><span class="kpi-titre">Réservations</span></span>
+        <span class="kpi-valeur">{{ statistiques.couverts_jour }}</span>
+        <span class="kpi-libelle">couvert{% if statistiques.couverts_jour > 1 %}s{% endif %} réservé{% if statistiques.couverts_jour > 1 %}s{% endif %} aujourd'hui ({{ statistiques.reservations_jour }} table{% if statistiques.reservations_jour > 1 %}s{% endif %})</span>
+    </a>
+    <a class="kpi apparition" style="--delai: .25s" href="{{ url_for('liste_reservations') }}">
+        <span class="kpi-haut"><span class="kpi-icone kpi-or">{{ icone("check", 22) }}</span><span class="kpi-titre">À confirmer</span></span>
+        <span class="kpi-valeur">{{ statistiques.reservations_a_confirmer }}</span>
+        <span class="kpi-libelle">réservation{% if statistiques.reservations_a_confirmer > 1 %}s{% endif %} à confirmer</span>
+    </a>
+    <a class="kpi apparition" style="--delai: .3s" href="{{ url_for('liste_avis') }}">
+        <span class="kpi-haut"><span class="kpi-icone kpi-or">{{ icone("etoile", 22) }}</span><span class="kpi-titre">Satisfaction</span></span>
+        <span class="kpi-valeur">{% if statistiques.note_moyenne %}{{ ('%.1f'|format(statistiques.note_moyenne))|replace('.', ',') }} / 5{% else %}–{% endif %}</span>
+        <span class="kpi-libelle">note moyenne des plats</span>
+    </a>
+    <a class="kpi apparition" style="--delai: .35s" href="{{ url_for('liste_avis') }}">
+        <span class="kpi-haut"><span class="kpi-icone kpi-promo">{{ icone("etoile", 22) }}</span><span class="kpi-titre">Avis clients</span></span>
+        <span class="kpi-valeur">{{ statistiques.avis_a_moderer }}</span>
+        <span class="kpi-libelle">avis à modérer</span>
+    </a>
+</section>
+
+<div class="admin-deux-colonnes">
+    {# ===== Commandes à traiter ===== #}
+    <section class="panneau apparition">
+        <div class="panneau-entete">
+            <h2>Commandes à traiter</h2>
+            <a class="lien-fleche" href="{{ url_for('liste_commandes') }}">Tout voir {{ icone("fleche", 16) }}</a>
+        </div>
+        {% for commande in commandes %}
+            <article class="ligne-admin">
+                <div class="ligne-admin-texte">
+                    <strong>n°{{ commande.id }} · {{ commande.nom_client }}</strong>
+                    <span>{{ commande.date_commande.strftime("%H:%M") }} · {{ commande.lignes|map(attribute='quantite')|sum }} plat(s) · {{ commande.total|fcfa }}{% if commande.mode == "livraison" %} · {{ commande.zone or "zone ?" }}{% endif %}</span>
+                </div>
+                <span class="badge statut-{{ commande.statut }}">{{ statuts[commande.statut] }}</span>
+                {% if commande.statut in etape_suivante %}
+                    {% set suivant, libelle = etape_suivante[commande.statut] %}
+                    <form method="post" action="{{ url_for('changer_statut', id_commande=commande.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="statut" value="{{ suivant }}">
+                        <button type="submit" class="bouton bouton-mini">{{ libelle }}</button>
+                    </form>
+                {% endif %}
+            </article>
+        {% else %}
+            <p class="vide">{{ icone("check", 22) }} Aucune commande en attente. Tout est servi !</p>
+        {% endfor %}
+    </section>
+
+    {# ===== Réservations du jour ===== #}
+    <section class="panneau apparition" style="--delai: .1s">
+        <div class="panneau-entete">
+            <h2>Réservations du jour</h2>
+            <a class="lien-fleche" href="{{ url_for('liste_reservations') }}">Tout voir {{ icone("fleche", 16) }}</a>
+        </div>
+        {% for reservation in reservations %}
+            <article class="ligne-admin">
+                <span class="heure-pastille">{{ reservation.heure|heure }}</span>
+                <div class="ligne-admin-texte">
+                    <strong>{{ reservation.nom_client }}</strong>
+                    <span>{{ reservation.personnes }} pers. · <a href="tel:{{ reservation.telephone }}">{{ reservation.telephone }}</a></span>
+                </div>
+                <span class="badge statut-{{ reservation.statut }}">{{ statuts_reservation[reservation.statut] }}</span>
+            </article>
+        {% else %}
+            <p class="vide">{{ icone("calendrier", 22) }} Aucune réservation aujourd'hui.</p>
+        {% endfor %}
+    </section>
+
+    {# ===== Livraisons sans livreur ===== #}
+    <section class="panneau apparition">
+        <div class="panneau-entete">
+            <h2>Livraisons sans livreur</h2>
+            <a class="lien-fleche" href="{{ url_for('livraisons') }}">Carte {{ icone("fleche", 16) }}</a>
+        </div>
+        {% for commande in sans_livreur %}
+            <article class="ligne-admin">
+                <div class="ligne-admin-texte">
+                    <strong>n°{{ commande.id }} · {{ commande.nom_client }}</strong>
+                    <span>{{ icone("lieu", 13) }} {{ commande.zone or "Zone ?" }} · {{ commande.adresse }}</span>
+                </div>
+                <a class="bouton bouton-mini" href="{{ url_for('livraisons') }}">Assigner</a>
+            </article>
+        {% else %}
+            <p class="vide">{{ icone("check", 22) }} Toutes les livraisons ont un livreur.</p>
+        {% endfor %}
+    </section>
+
+    {# ===== Derniers avis ===== #}
+    <section class="panneau apparition" style="--delai: .1s">
+        <div class="panneau-entete">
+            <h2>Derniers avis</h2>
+            <a class="lien-fleche" href="{{ url_for('liste_avis') }}">Tout voir {{ icone("fleche", 16) }}</a>
+        </div>
+        {% for un_avis in derniers_avis %}
+            <article class="ligne-admin">
+                <span class="avatar" aria-hidden="true">{{ un_avis.nom_client[:1]|upper }}</span>
+                <div class="ligne-admin-texte">
+                    <strong>{{ un_avis.nom_client }} · {{ un_avis.nom_plat }}</strong>
+                    <span>{{ etoiles(un_avis.note_plat) }}{% if un_avis.note_livraison %} · livraison {{ etoiles(un_avis.note_livraison) }}{% endif %}</span>
+                </div>
+                {% if not un_avis.publie %}<span class="badge statut-en_attente">À modérer</span>{% endif %}
+            </article>
+        {% else %}
+            <p class="vide">{{ icone("etoile", 22) }} Pas encore d'avis.</p>
+        {% endfor %}
+    </section>
+</div>
+{% endblock %}

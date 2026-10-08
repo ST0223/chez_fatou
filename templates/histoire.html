@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icone %}
+
+{% block titre %}Notre histoire · {{ restaurant.nom }}{% endblock %}
+
+{% block contenu %}
+<section class="bandeau-page">
+    <div class="conteneur">
+        <p class="surtitre entree">Notre histoire</p>
+        <h1 class="entree" style="--delai: .1s">D'une marmite de quartier<br>à la table de tout Dakar</h1>
+        <p class="entree" style="--delai: .2s">Une cheffe, des recettes de famille et une certaine idée de l'accueil.</p>
+    </div>
+</section>
+
+{# ===== Le restaurant ===== #}
+<section class="section">
+    <div class="conteneur deux-colonnes deux-colonnes-haut">
+        <div class="apparition">
+            <p class="surtitre">Le restaurant</p>
+            <h2>Chez Fatou, comme à la maison</h2>
+            <p>
+                Chez Fatou est né d'une évidence : la meilleure cuisine est celle qu'on partage.
+                Avant d'avoir une salle, Fatou avait une marmite et une file de commerçants qui revenaient chaque midi.
+            </p>
+            <p>
+                Aujourd'hui, la salle a grandi, mais la recette n'a pas changé : des produits achetés le matin même
+                au marché, des sauces qui mijotent sans se presser, et un accueil qui fait de chaque client un invité.
+            </p>
+        </div>
+
+        <ol class="frise apparition" style="--delai: .15s">
+            <li><span class="frise-annee">2008</span><p>Fatou cuisine chaque midi pour les commerçants de son quartier. La file d'attente s'allonge.</p></li>
+            <li><span class="frise-annee">2012</span><p>Ouverture d'une petite salle de 20 couverts au cœur du Plateau, à Dakar.</p></li>
+            <li><span class="frise-annee">2018</span><p>Agrandissement : 60 couverts et une terrasse ombragée.</p></li>
+            <li><span class="frise-annee">{{ annee }}</span><p>Les commandes et les réservations passent en ligne, la teranga reste à table.</p></li>
+        </ol>
+    </div>
+</section>
+
+{# ===== La culture sénégalaise ===== #}
+<section class="section section-sable">
+    <div class="conteneur">
+        <div class="section-titre apparition">
+            <p class="surtitre">La culture sénégalaise</p>
+            <h2>Ce qu'il y a dans nos assiettes</h2>
+            <span class="ornement" aria-hidden="true"></span>
+        </div>
+        <div class="grille-culture">
+            <article class="carte-culture apparition">
+                <span class="carte-info-icone">{{ icone("coeur", 22) }}</span>
+                <h3>La teranga</h3>
+                <p>Au Sénégal, la <em>teranga</em> désigne l'hospitalité : recevoir chacun comme un membre de la famille. C'est le cœur de notre maison.</p>
+            </article>
+            <article class="carte-culture apparition" style="--delai: .1s">
+                <span class="carte-info-icone">{{ icone("monde", 22) }}</span>
+                <h3>Un plat au patrimoine mondial</h3>
+                <p>En 2021, l'UNESCO a inscrit le <em>ceebu jën</em>, notre thiéboudienne, au patrimoine culturel immatériel de l'humanité.</p>
+            </article>
+            <article class="carte-culture apparition" style="--delai: .2s">
+                <span class="carte-info-icone">{{ icone("personnes", 22) }}</span>
+                <h3>Le bol commun</h3>
+                <p>Traditionnellement, on mange ensemble autour d'un grand plat partagé : chacun sa part, tous à la même table.</p>
+            </article>
+            <article class="carte-culture apparition" style="--delai: .3s">
+                <span class="carte-info-icone">{{ icone("tasse", 22) }}</span>
+                <h3>L'ataya</h3>
+                <p>Le thé à la menthe se sert en trois tournées, de la plus forte à la plus sucrée. Un rituel pour prendre le temps.</p>
+            </article>
+        </div>
+    </div>
+</section>
+
+{# ===== La cheffe ===== #}
+<section class="section" id="cheffe">
+    <div class="conteneur deux-colonnes deux-colonnes-haut">
+        <div class="apparition">
+            <div class="portrait-cheffe">
+                <div class="monogramme monogramme-grand" aria-hidden="true">F</div>
+                <p class="portrait-nom">Fatou Sow</p>
+                <p class="portrait-role">Cheffe et fondatrice</p>
+            </div>
+            <blockquote class="citation">
+                « Une bonne sauce ne se presse pas. On la laisse mijoter, comme on laisse aux gens le temps de se raconter. »
+            </blockquote>
+        </div>
+
+        <div class="apparition" style="--delai: .15s">
+            <p class="surtitre">La cheffe</p>
+            <h2>Fatou Sow, la cuisine en héritage</h2>
+            <p>
+                Née à Saint-Louis, Fatou apprend à cuisiner dans la cour de sa grand-mère, entre les marmites de riz
+                et les longues discussions du soir. De ces années, elle garde un goût pour les cuissons lentes
+                et une conviction : un plat raconte toujours une histoire.
+            </p>
+            <p>
+                Formée à Dakar puis en France, elle revient avec une technique solide et une idée claire :
+                servir la cuisine de son enfance, sans rien lui enlever de son caractère.
+            </p>
+
+            <h3 class="sous-titre">{{ icone("diplome", 20) }} Formations et parcours</h3>
+            <ul class="parcours">
+                <li><span>2002 – 2004</span>CAP Cuisine, centre de formation professionnelle de Dakar</li>
+                <li><span>2005 – 2007</span>Diplôme de technicienne supérieure en arts culinaires, Dakar</li>
+                <li><span>2009</span>Stage de perfectionnement en cuisine gastronomique, Lyon (France)</li>
+                <li><span>2010 – 2011</span>Cheffe de partie dans un hôtel de Dakar</li>
+                <li><span>2015</span>Certification en hygiène et sécurité alimentaire (méthode HACCP)</li>
+                <li><span>2021</span>Masterclass « Cuisines d'Afrique de l'Ouest »</li>
+            </ul>
+        </div>
+    </div>
+</section>
+
+<section class="section section-nuit">
+    <div class="conteneur centre apparition">
+        <h2>Envie de goûter à tout ça ?</h2>
+        <p>Réservez une table ou faites-vous livrer : la cuisine est ouverte.</p>
+        <div class="hero-actions hero-actions-centre">
+            <a class="bouton" href="{{ url_for('reserver') }}">Réserver une table</a>
+            <a class="bouton bouton-contour-clair" href="{{ url_for('commander') }}">Commander</a>
+        </div>
+    </div>
+</section>
+{% endblock %}

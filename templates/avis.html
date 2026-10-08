@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icone, etoiles, saisie_etoiles %}
+
+{% block titre %}Avis · {{ restaurant.nom }}{% endblock %}
+
+{% block contenu %}
+<section class="bandeau-page bandeau-compact">
+    <div class="conteneur">
+        <p class="surtitre entree">Votre avis compte</p>
+        <h1 class="entree" style="--delai: .1s">Racontez-nous</h1>
+    </div>
+</section>
+
+<section class="section section-serree">
+    <div class="conteneur page-avis">
+        <div class="entree" style="--delai: .15s">
+            {% for erreur in erreurs %}<p class="message erreur">{{ erreur }}</p>{% endfor %}
+
+            <form method="post" class="carte-formulaire" data-avis>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {# Champ piège : invisible pour les humains, rempli par les robots #}
+                <div class="piege" aria-hidden="true">
+                    <label for="site_web">Ne pas remplir</label>
+                    <input type="text" id="site_web" name="site_web" tabindex="-1" autocomplete="off">
+                </div>
+
+                <h2><span class="etape-numero">1</span> Le plat</h2>
+                <div class="champ">
+                    <label for="plat">Quel plat avez-vous goûté ?</label>
+                    <select id="plat" name="plat" required>
+                        <option value="">Choisir un plat…</option>
+                        {% for plat in plats %}
+                            <option value="{{ plat.id }}" {% if formulaire.get('plat') == plat.id|string %}selected{% endif %}>{{ plat.nom }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                {{ saisie_etoiles("note_plat", "Votre note pour le plat", formulaire.get("note_plat", "")) }}
+
+                <h2><span class="etape-numero">2</span> La livraison</h2>
+                <div class="champ">
+                    <label for="zone">Zone de livraison</label>
+                    <select id="zone" name="zone" data-zone-avis>
+                        <option value="">Je n'ai pas été livré (à emporter ou sur place)</option>
+                        {% for zone in zones %}
+                            <option value="{{ zone }}" {% if formulaire.get('zone') == zone %}selected{% endif %}>{{ zone }}</option>
+                        {% endfor %}
+                        <option value="{{ autre_zone }}" {% if formulaire.get('zone') == autre_zone %}selected{% endif %}>{{ autre_zone }}</option>
+                    </select>
+                </div>
+                <div data-note-livraison>
+                    {{ saisie_etoiles("note_livraison", "Votre note pour la livraison", formulaire.get("note_livraison", "")) }}
+                </div>
+
+                <h2><span class="etape-numero">3</span> Vous</h2>
+                <div class="champs-deux">
+                    <div class="champ">
+                        <label for="nom_client">Nom</label>
+                        <input type="text" id="nom_client" name="nom_client" value="{{ formulaire.get('nom_client', '') }}"
+                               maxlength="100" autocomplete="name" required>
+                    </div>
+                    <div class="champ">
+                        <label for="telephone">Téléphone <span class="facultatif">(jamais publié)</span></label>
+                        <input type="tel" id="telephone" name="telephone" value="{{ formulaire.get('telephone', '') }}"
+                               maxlength="20" autocomplete="tel" placeholder="77 123 45 67" required>
+                    </div>
+                </div>
+                <div class="champ">
+                    <label for="commentaire">Commentaire <span class="facultatif">(facultatif)</span></label>
+                    <textarea id="commentaire" name="commentaire" maxlength="500" rows="4"
+                              placeholder="Ce que vous avez aimé, ce qu'on peut améliorer…">{{ formulaire.get('commentaire', '') }}</textarea>
+                </div>
+
+                <button type="submit" class="bouton bouton-large">{{ icone("check", 18) }} Envoyer mon avis</button>
+            </form>
+        </div>
+
+        <aside class="colonne-avis">
+            <div class="carte-moyennes apparition">
+                <h2>Ce qu'en disent nos clients</h2>
+                {% set general = statistiques.general %}
+                {% if general.nombre %}
+                    <div class="moyenne">
+                        <span class="moyenne-chiffre">{{ ('%.1f'|format(general.moyenne_plats))|replace('.', ',') }}</span>
+                        <span>{{ etoiles(general.moyenne_plats, avec_chiffre=False) }}<br><small>Plats · {{ general.nombre }} avis</small></span>
+                    </div>
+                    {% if general.moyenne_livraison is not none %}
+                        <div class="moyenne">
+                            <span class="moyenne-chiffre">{{ ('%.1f'|format(general.moyenne_livraison))|replace('.', ',') }}</span>
+                            <span>{{ etoiles(general.moyenne_livraison, avec_chiffre=False) }}<br><small>Livraison · {{ general.nombre_livraison }} avis</small></span>
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <p class="discret">Soyez le premier à donner votre avis !</p>
+                {% endif %}
+            </div>
+
+            {% for un_avis in avis_publies %}
+                <article class="carte-avis apparition" style="--delai: {{ (loop.index0 % 3) * 0.08 }}s">
+                    <div class="carte-avis-tete">
+                        <span class="avatar" aria-hidden="true">{{ un_avis.nom_client[:1]|upper }}</span>
+                        <div>
+                            <strong>{{ un_avis.nom_client }}</strong>
+                            <span class="discret petit">{{ un_avis.date_avis.strftime("%d/%m/%Y") }}{% if un_avis.zone %} · {{ un_avis.zone }}{% endif %}</span>
+                        </div>
+                    </div>
+                    <p class="carte-avis-notes">
+                        <span>{{ un_avis.nom_plat }} {{ etoiles(un_avis.note_plat, avec_chiffre=False) }}</span>
+                        {% if un_avis.note_livraison %}<span>Livraison {{ etoiles(un_avis.note_livraison, avec_chiffre=False) }}</span>{% endif %}
+                    </p>
+                    {% if un_avis.commentaire %}<p class="carte-avis-texte">« {{ un_avis.commentaire }} »</p>{% endif %}
+                </article>
+            {% endfor %}
+        </aside>
+    </div>
+</section>
+{% endblock %}

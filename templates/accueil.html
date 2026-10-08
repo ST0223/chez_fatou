@@ -1,13 +1,166 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icone, etoiles, prix, photo, carte_plat, liens_contact %}
 
 {% block contenu %}
-    <section class="bienvenue">
-        <h1>Bienvenue Chez Fatou !</h1>
-        <p>La cuisine est ouverte.</p>
-        <p class="boutons">
-            <a class="bouton" href="{{ url_for('menu') }}">Voir le menu</a>
-            <a class="bouton" href="{{ url_for('commander') }}">Commander</a>
-            <a class="bouton" href="{{ url_for('reserver') }}">Réserver une table</a>
+
+{# ===== 1. Accroche ===== #}
+<section class="hero">
+    <div class="conteneur hero-grille">
+        <div class="hero-texte">
+            <p class="surtitre entree">Cuisine sénégalaise · Dakar</p>
+            <h1 class="entree" style="--delai: .1s">La <em>teranga</em><br>dans chaque assiette</h1>
+            <p class="hero-intro entree" style="--delai: .2s">
+                Thiéboudienne, yassa, mafé… Les grands classiques du Sénégal,
+                mijotés chaque jour par la cheffe Fatou, comme à la maison.
+            </p>
+            <div class="hero-actions entree" style="--delai: .3s">
+                <a class="bouton" href="{{ url_for('menu') }}">Découvrir le menu {{ icone("fleche", 18) }}</a>
+                <a class="bouton bouton-contour" href="{{ url_for('reserver') }}">Réserver une table</a>
+            </div>
+            <form class="recherche entree" style="--delai: .4s" action="{{ url_for('menu') }}" method="get" role="search">
+                {{ icone("recherche", 20) }}
+                <label class="visuellement-cache" for="recherche-accueil">Rechercher un plat</label>
+                <input id="recherche-accueil" type="search" name="q" placeholder="Un plat, un ingrédient… (poisson, arachide)" maxlength="100">
+                <button class="bouton bouton-petit" type="submit">Rechercher</button>
+            </form>
+        </div>
+
+        <div class="hero-visuel entree" style="--delai: .2s">
+            <div class="hero-assiette">
+                <img src="{{ url_for('static', filename='images/plats/thieboudienne.jpg') }}"
+                     alt="Un plat de thiéboudienne : riz rouge, poisson, légumes et crevettes" width="460" height="460">
+            </div>
+            <div class="bulle bulle-haut">
+                {{ etoiles(4.9, avec_chiffre=False) }}
+                <span><strong>Thiéboudienne</strong><br>le plat signature</span>
+            </div>
+            <div class="bulle bulle-bas">
+                <span class="bulle-icone">{{ icone("coeur", 18) }}</span>
+                <span><strong>Fait maison</strong><br>chaque jour</span>
+            </div>
+        </div>
+    </div>
+</section>
+
+{# ===== 2. Offres du moment ===== #}
+{% if promotions %}
+<section class="section-promos">
+    <div class="conteneur">
+        <div class="promos-entete apparition">
+            <p class="surtitre surtitre-clair">{{ icone("promo", 16) }} Offres du moment</p>
+            <h2>Petits prix, grandes saveurs</h2>
+        </div>
+        <div class="promos-grille">
+            {% for plat in promotions %}
+                <a class="promo apparition" style="--delai: {{ loop.index0 * 0.1 }}s" href="{{ url_for('commander', plat=plat.id) }}">
+                    {{ photo(plat, "promo-photo") }}
+                    <span class="promo-texte">
+                        <span class="promo-remise">−{{ plat.remise }} %</span>
+                        <strong>{{ plat.nom }}</strong>
+                        {{ prix(plat) }}
+                    </span>
+                    <span class="promo-fleche">{{ icone("fleche", 20) }}</span>
+                </a>
+            {% endfor %}
+        </div>
+    </div>
+</section>
+{% endif %}
+
+{# ===== 3. Plats signatures ===== #}
+<section class="section">
+    <div class="conteneur">
+        <div class="section-titre apparition">
+            <p class="surtitre">Nos incontournables</p>
+            <h2>Les plats signatures</h2>
+            <span class="ornement" aria-hidden="true"></span>
+        </div>
+        <div class="grille-plats">
+            {% for plat in signatures %}{{ carte_plat(plat, loop.index0 * 0.1) }}{% endfor %}
+        </div>
+        <p class="centre apparition">
+            <a class="lien-fleche" href="{{ url_for('menu') }}">Voir tout le menu {{ icone("fleche", 18) }}</a>
         </p>
-    </section>
+    </div>
+</section>
+
+{# ===== 4. Notre histoire (aperçu) ===== #}
+<section class="section section-sable">
+    <div class="conteneur deux-colonnes">
+        <div class="cadre-photo apparition">
+            <img src="{{ url_for('static', filename='images/plats/mafe.jpg') }}" alt="Un mafé servi sur du riz blanc" loading="lazy">
+        </div>
+        <div class="apparition" style="--delai: .15s">
+            <p class="surtitre">Depuis 2012</p>
+            <h2>Une marmite, un quartier, une histoire</h2>
+            <p>
+                Tout a commencé par une marmite de thiéboudienne, préparée chaque midi pour les commerçants du quartier.
+                Le bouche-à-oreille a fait le reste : en 2012, Fatou ouvrait sa première salle au cœur du Plateau.
+            </p>
+            <p>
+                Ici, on cuisine comme au Sénégal : des produits frais, du temps, et la <em>teranga</em>,
+                cette hospitalité qui fait de chaque client un invité.
+            </p>
+            <ul class="chiffres-cles">
+                <li><strong>2012</strong><span>ouverture</span></li>
+                <li><strong>100 %</strong><span>fait maison</span></li>
+                <li><strong>3</strong><span>générations de recettes</span></li>
+            </ul>
+            <a class="lien-fleche" href="{{ url_for('histoire') }}">Lire notre histoire {{ icone("fleche", 18) }}</a>
+        </div>
+    </div>
+</section>
+
+{# ===== 5. La cheffe ===== #}
+<section class="section">
+    <div class="conteneur">
+        <div class="carte-cheffe apparition">
+            <div class="monogramme" aria-hidden="true">F</div>
+            <blockquote>
+                <p>« Une bonne sauce ne se presse pas. On la laisse mijoter, comme on laisse aux gens le temps de se raconter. »</p>
+                <footer>
+                    <span><strong>Fatou Sow</strong>, cheffe et fondatrice</span>
+                    <a class="lien-fleche lien-clair" href="{{ url_for('histoire') }}#cheffe">Son parcours {{ icone("fleche", 16) }}</a>
+                </footer>
+            </blockquote>
+        </div>
+    </div>
+</section>
+
+{# ===== 6. Infos pratiques et contact ===== #}
+<section class="section section-sable" id="contact">
+    <div class="conteneur">
+        <div class="section-titre apparition">
+            <p class="surtitre">Infos pratiques</p>
+            <h2>Venez nous voir… ou écrivez-nous</h2>
+            <span class="ornement" aria-hidden="true"></span>
+        </div>
+        <div class="grille-infos">
+            <div class="carte-info apparition">
+                <span class="carte-info-icone">{{ icone("lieu", 22) }}</span>
+                <h3>Adresse</h3>
+                <p>{{ restaurant.adresse }}</p>
+            </div>
+            <div class="carte-info apparition" style="--delai: .1s">
+                <span class="carte-info-icone">{{ icone("horloge", 22) }}</span>
+                <h3>Horaires</h3>
+                <ul class="liste-horaires">
+                    {% for jours, heures in restaurant.horaires %}
+                        <li><span>{{ jours }}</span><span>{{ heures }}</span></li>
+                    {% endfor %}
+                </ul>
+            </div>
+            <div class="carte-info apparition" style="--delai: .2s">
+                <span class="carte-info-icone">{{ icone("telephone", 20) }}</span>
+                <h3>Contact</h3>
+                <p><a href="tel:{{ restaurant.telephone_lien }}">{{ restaurant.telephone }}</a></p>
+                {{ liens_contact(restaurant, "liens-contact-centre") }}
+            </div>
+        </div>
+        <p class="centre apparition">
+            <a class="bouton" href="{{ url_for('reserver') }}">{{ icone("calendrier", 18) }} Réserver une table</a>
+        </p>
+    </div>
+</section>
+
 {% endblock %}

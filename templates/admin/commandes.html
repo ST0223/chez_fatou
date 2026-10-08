@@ -1,0 +1,108 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone %}
+
+{% block titre %}Commandes{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <p class="surtitre">Suivi</p>
+        <h1>Commandes</h1>
+    </div>
+</div>
+
+<nav class="onglets-admin" aria-label="Filtrer les commandes">
+    <a href="{{ url_for('liste_commandes', vue='en_cours') }}" {% if vue == 'en_cours' %}aria-current="page"{% endif %}>En cours <span>{{ compteurs.en_cours }}</span></a>
+    <a href="{{ url_for('liste_commandes', vue='livrees') }}" {% if vue == 'livrees' %}aria-current="page"{% endif %}>Livrées <span>{{ compteurs.livrees }}</span></a>
+    <a href="{{ url_for('liste_commandes', vue='toutes') }}" {% if vue == 'toutes' %}aria-current="page"{% endif %}>Toutes <span>{{ compteurs.toutes }}</span></a>
+</nav>
+
+<div class="grille-cartes-admin">
+    {% for commande in commandes %}
+        <article class="carte-admin apparition" style="--delai: {{ (loop.index0 % 3) * 0.06 }}s">
+            <div class="carte-admin-entete">
+                <div>
+                    <strong>Commande n°{{ commande.id }}</strong>
+                    <span class="discret">{{ commande.date_commande.strftime("%d/%m à %H:%M") }}</span>
+                </div>
+                <span class="badge statut-{{ commande.statut }}">{{ statuts[commande.statut] }}</span>
+            </div>
+
+            <p class="carte-admin-client">
+                {{ icone("personnes", 16) }} {{ commande.nom_client }}
+                · <a href="tel:{{ commande.telephone }}">{{ commande.telephone }}</a>
+            </p>
+            <p class="carte-admin-mode">
+                {% if commande.mode == "livraison" %}{{ icone("livraison", 16) }} <strong>{{ commande.zone or "Zone ?" }}</strong> · {{ commande.adresse }}
+                {% else %}{{ icone("sac", 16) }} À emporter{% endif %}
+            </p>
+
+            {% if commande.mode == "livraison" %}
+                {% include "admin/_choix_livreur.html" %}
+            {% endif %}
+
+            <ul class="carte-admin-lignes">
+                {% for ligne in commande.lignes %}<li><span>{{ ligne.quantite }}×</span> {{ ligne.nom_plat }}</li>{% endfor %}
+            </ul>
+
+            <div class="ligne-paiement">
+                {% if commande.paiement == "a_determiner" %}
+                    {# Livraison : le livreur indique comment le client a payé, Fatou le note ici #}
+                    <span class="logo-paiement logo-a-determiner">?</span>
+                    <span>{{ libelles_paiement[commande.paiement] }}</span>
+                    <form method="post" action="{{ url_for('marquer_paiement', id_commande=commande.id) }}" class="form-paiement">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="payee" value="1">
+                        <select name="paiement" required aria-label="Mode de paiement de la commande n°{{ commande.id }}">
+                            <option value="">Payée en…</option>
+                            {% for valeur, texte in modes_paiement.items() %}<option value="{{ valeur }}">{{ texte }}</option>{% endfor %}
+                        </select>
+                        <button type="submit" class="bouton bouton-mini">Payée</button>
+                    </form>
+                {% else %}
+                    <span class="logo-paiement logo-{{ {'especes': 'especes', 'orange_money': 'om', 'wave': 'wave'}[commande.paiement] }}">
+                        {% if commande.paiement == "orange_money" %}OM{% elif commande.paiement == "wave" %}W{% else %}{{ icone("argent", 14) }}{% endif %}
+                    </span>
+                    <span>{{ libelles_paiement[commande.paiement] }}</span>
+                    <span class="badge {% if commande.payee %}statut-confirmee{% else %}statut-en_attente{% endif %}">{% if commande.payee %}Payée{% else %}À régler{% endif %}</span>
+                    <form method="post" action="{{ url_for('marquer_paiement', id_commande=commande.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="payee" value="{{ '0' if commande.payee else '1' }}">
+                        <button type="submit" class="lien-bouton-discret">{% if commande.payee %}Annuler{% else %}Marquer payée{% endif %}</button>
+                    </form>
+                {% endif %}
+            </div>
+
+            <p class="liens-facture">
+                <a href="{{ url_for('facture', jeton=commande.jeton_facture) }}" target="_blank" rel="noopener">{{ icone("sac", 15) }} Facture {{ commande|numero_facture }}</a>
+                <a class="lien-whatsapp" href="{{ commande|lien_whatsapp_facture }}" target="_blank" rel="noopener">{{ icone("whatsapp", 15) }} Envoyer par WhatsApp</a>
+            </p>
+
+            <div class="carte-admin-pied">
+                <strong class="carte-admin-total">{{ commande.total|fcfa }}</strong>
+                <div class="actions-statut">
+                    {% if commande.statut in etape_suivante %}
+                        {% set suivant, libelle = etape_suivante[commande.statut] %}
+                        <form method="post" action="{{ url_for('changer_statut', id_commande=commande.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <input type="hidden" name="statut" value="{{ suivant }}">
+                            <button type="submit" class="bouton bouton-mini">{{ icone("check", 15) }} {{ libelle }}</button>
+                        </form>
+                    {% endif %}
+                    <form method="post" action="{{ url_for('changer_statut', id_commande=commande.id) }}" class="form-correction">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <select name="statut" aria-label="Corriger le statut de la commande n°{{ commande.id }}" onchange="this.form.requestSubmit()">
+                            {% for valeur, texte in statuts.items() %}
+                                <option value="{{ valeur }}" {% if valeur == commande.statut %}selected{% endif %}>{{ texte }}</option>
+                            {% endfor %}
+                        </select>
+                        <noscript><button type="submit" class="bouton bouton-mini bouton-contour">OK</button></noscript>
+                    </form>
+                </div>
+            </div>
+        </article>
+    {% else %}
+        <p class="vide vide-large">{{ icone("check", 26) }} Aucune commande ici pour le moment.</p>
+    {% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,115 @@
+{% from "_macros.html" import icone %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Facture {{ commande|numero_facture }} · {{ restaurant.nom }}</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/logo.svg') }}" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:wght@700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='facture.css') }}">
+</head>
+<body class="page-facture">
+
+    {# Barre d'actions : visible à l'écran, jamais imprimée #}
+    <div class="actions-facture">
+        <button type="button" class="bouton bouton-petit" onclick="window.print()">{{ icone("check", 16) }} Imprimer / Enregistrer en PDF</button>
+        {% if est_admin %}
+            <a class="bouton bouton-petit bouton-whatsapp" href="{{ commande|lien_whatsapp_facture }}" target="_blank" rel="noopener">{{ icone("whatsapp", 16) }} Envoyer au client</a>
+            <a class="bouton bouton-petit bouton-contour" href="{{ url_for('liste_commandes') }}">{{ icone("retour", 16) }} Commandes</a>
+        {% else %}
+            <a class="bouton bouton-petit bouton-contour" href="{{ url_for('accueil') }}">{{ icone("retour", 16) }} Retour au site</a>
+        {% endif %}
+    </div>
+
+    <article class="facture">
+        <header class="facture-entete">
+            <div class="facture-marque">
+                <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="64" height="64">
+                <div>
+                    <p class="facture-nom">{{ restaurant.nom }}</p>
+                    <p class="facture-slogan">{{ restaurant.slogan }}</p>
+                </div>
+            </div>
+            <div class="facture-titre">
+                <h1>Facture</h1>
+                <p>n° <strong>{{ commande|numero_facture }}</strong></p>
+                <p>du {{ commande.date_commande.strftime("%d/%m/%Y à %H:%M") }}</p>
+            </div>
+        </header>
+
+        <section class="facture-parties">
+            <div>
+                <h2>Émetteur</h2>
+                <p><strong>{{ restaurant.nom }}</strong></p>
+                <p>{{ restaurant.adresse }}</p>
+                <p>Tél. {{ restaurant.telephone }}</p>
+                <p class="facture-legal">NINEA : {{ restaurant.ninea }} · RCCM : {{ restaurant.rccm }}</p>
+            </div>
+            <div>
+                <h2>Client</h2>
+                <p><strong>{{ commande.nom_client }}</strong></p>
+                <p>Tél. {{ commande.telephone }}</p>
+                {% if commande.mode == "livraison" %}
+                    <p>{{ commande.adresse }}</p>
+                    <p>{{ commande.zone or "" }}{% if commande.zone %}, {% endif %}Dakar</p>
+                {% else %}
+                    <p>À emporter</p>
+                {% endif %}
+            </div>
+        </section>
+
+        <table class="facture-lignes">
+            <thead>
+                <tr>
+                    <th>Désignation</th>
+                    <th class="nombre">Qté</th>
+                    <th class="nombre">Prix unitaire</th>
+                    <th class="nombre">Montant</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for ligne in lignes %}
+                    <tr>
+                        <td>{{ ligne.nom_plat }}</td>
+                        <td class="nombre">{{ ligne.quantite }}</td>
+                        <td class="nombre">{{ ligne.prix_unitaire|fcfa }}</td>
+                        <td class="nombre">{{ (ligne.quantite * ligne.prix_unitaire)|fcfa }}</td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+            <tfoot>
+                <tr class="facture-total">
+                    <td colspan="3">Total à payer</td>
+                    <td class="nombre">{{ commande.total|fcfa }}</td>
+                </tr>
+            </tfoot>
+        </table>
+
+        <section class="facture-infos">
+            <p>
+                <strong>Mode :</strong>
+                {% if commande.mode == "livraison" %}livraison{% else %}à emporter{% endif %}
+                · <strong>Paiement :</strong> {{ libelles_paiement[commande.paiement] }}
+                <span class="tampon {% if commande.payee %}tampon-payee{% else %}tampon-a-regler{% endif %}">
+                    {% if commande.payee %}Payée ✓{% else %}À régler{% endif %}
+                </span>
+            </p>
+            {% if not commande.payee and commande.paiement in ("orange_money", "wave") %}
+                {% set numero = restaurant.numero_orange_money if commande.paiement == "orange_money" else restaurant.numero_wave %}
+                <p class="petit">À envoyer par {{ libelles_paiement[commande.paiement] }} au {{ numero }}, motif « Commande {{ commande.id }} ».</p>
+            {% endif %}
+            <p class="discret petit">Prix en francs CFA, promotions déjà déduites des prix unitaires.</p>
+        </section>
+
+        <footer class="facture-pied">
+            <p class="facture-merci">Merci pour votre confiance !</p>
+            <p>{{ restaurant.nom }} · {{ restaurant.adresse }} · {{ restaurant.telephone }}</p>
+        </footer>
+    </article>
+</body>
+</html>

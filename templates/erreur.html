@@ -1,11 +1,16 @@
 {% extends "base.html" %}
 
-{% block titre %}{{ titre }} · Chez Fatou{% endblock %}
+{% block titre %}{{ titre }} · {{ restaurant.nom }}{% endblock %}
 
 {% block contenu %}
-    <section class="bienvenue">
-        <h1>{{ titre }}</h1>
-        <p>{{ texte }}</p>
-        <a class="bouton" href="{{ url_for('accueil') }}">Retour à l'accueil</a>
-    </section>
+<section class="section">
+    <div class="conteneur conteneur-etroit">
+        <div class="carte-confirmation apparition">
+            <img class="erreur-logo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="96" height="96">
+            <h1>{{ titre }}</h1>
+            <p class="confirmation-intro">{{ texte }}</p>
+            <a class="bouton" href="{{ url_for('accueil') }}">Retour à l'accueil</a>
+        </div>
+    </div>
+</section>
 {% endblock %}

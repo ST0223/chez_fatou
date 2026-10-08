@@ -1,49 +1,98 @@
+{% from "_macros.html" import icone, liens_contact %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block titre %}Chez Fatou{% endblock %}</title>
+    <title>{% block titre %}{{ restaurant.nom }} · {{ restaurant.slogan }}{% endblock %}</title>
+    <meta name="description" content="{{ restaurant.nom }}, cuisine sénégalaise à Dakar : thiéboudienne, yassa, mafé. Commande en ligne et réservation.">
+    <link rel="icon" href="{{ url_for('static', filename='images/logo.svg') }}" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    {# Signale que JavaScript est actif : les animations d'apparition ne s'activent qu'à cette condition #}
+    <script>document.documentElement.classList.add("js");</script>
 </head>
 <body>
-    {# Barre réservée à Fatou : n'existe que si elle est connectée #}
-    {% if session.utilisateur %}
-        <div class="barre-admin">
-            <span class="titre-admin">⚙️ Espace gestion · {{ session.utilisateur }}</span>
-            <nav>
-                <a href="{{ url_for('liste_commandes') }}">Commandes</a>
-                <a href="{{ url_for('liste_reservations') }}">Réservations</a>
-                <a href="{{ url_for('gestion_plats') }}">Plats</a>
-                <form method="post" action="{{ url_for('se_deconnecter') }}" class="form-nav">
-                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                    <button type="submit" class="lien-bouton">Déconnexion</button>
-                </form>
-            </nav>
-        </div>
-    {% endif %}
+    <a class="lien-evitement" href="#contenu">Aller au contenu</a>
 
-    {# Navigation des clients : identique pour tout le monde #}
-    <header>
-        <a class="logo" href="{{ url_for('accueil') }}">Chez Fatou</a>
-        <nav>
-            <a href="{{ url_for('accueil') }}">Accueil</a>
-            <a href="{{ url_for('menu') }}">Menu</a>
-            <a href="{{ url_for('commander') }}">Commander</a>
-            <a href="{{ url_for('reserver') }}">Réserver</a>
-        </nav>
+    <header class="entete">
+        <div class="conteneur entete-interieur">
+            <a class="marque" href="{{ url_for('accueil') }}">
+                <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="44" height="44">
+                <span>{{ restaurant.nom }}</span>
+            </a>
+
+            {% set page = request.endpoint %}
+            <nav class="nav-principale" id="nav-principale" aria-label="Navigation principale">
+                <a href="{{ url_for('accueil') }}" {% if page == 'accueil' %}aria-current="page"{% endif %}>Accueil</a>
+                <a href="{{ url_for('menu') }}" {% if page == 'menu' %}aria-current="page"{% endif %}>Menu</a>
+                <a href="{{ url_for('histoire') }}" {% if page == 'histoire' %}aria-current="page"{% endif %}>Notre histoire</a>
+                <a href="{{ url_for('commander') }}" {% if page == 'commander' %}aria-current="page"{% endif %}>Commander</a>
+                <a href="{{ url_for('avis') }}" {% if page == 'avis' %}aria-current="page"{% endif %}>Avis</a>
+                <a href="{{ url_for('accueil') }}#contact">Contact</a>
+                <a class="bouton bouton-petit nav-reserver" href="{{ url_for('reserver') }}">Réserver une table</a>
+            </nav>
+
+            <button class="bouton-menu" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="nav-principale">
+                <span class="icone-ouvrir">{{ icone("menu", 24) }}</span>
+                <span class="icone-fermer">{{ icone("fermer", 24) }}</span>
+            </button>
+        </div>
     </header>
 
-    <main>
-        {% for message in get_flashed_messages() %}
-            <p class="message succes">{{ message }}</p>
-        {% endfor %}
+    <main id="contenu">
+        {% with messages = get_flashed_messages() %}
+            {% if messages %}
+                <div class="conteneur zone-messages">
+                    {% for message in messages %}<p class="message succes">{{ message }}</p>{% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
 
         {% block contenu %}{% endblock %}
     </main>
 
-    <footer>
-        <p>Chez Fatou · Cuisine sénégalaise</p>
+    <footer class="pied" id="contact-pied">
+        <div class="conteneur pied-grille">
+            <div class="pied-marque">
+                <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="64" height="64">
+                <p class="pied-nom">{{ restaurant.nom }}</p>
+                <p class="pied-slogan">{{ restaurant.slogan }}</p>
+            </div>
+
+            <div>
+                <h2>Nous trouver</h2>
+                <p>{{ icone("lieu", 16) }} {{ restaurant.adresse }}</p>
+                <p>{{ icone("telephone", 16) }} <a href="tel:{{ restaurant.telephone_lien }}">{{ restaurant.telephone }}</a></p>
+            </div>
+
+            <div>
+                <h2>Horaires</h2>
+                <ul class="liste-horaires">
+                    {% for jours, heures in restaurant.horaires %}
+                        <li><span>{{ jours }}</span><span>{{ heures }}</span></li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            <div>
+                <h2>Suivez-nous</h2>
+                {{ liens_contact(restaurant) }}
+                <nav class="pied-liens" aria-label="Liens du pied de page">
+                    <a href="{{ url_for('menu') }}">Menu</a>
+                    <a href="{{ url_for('commander') }}">Commander</a>
+                    <a href="{{ url_for('reserver') }}">Réserver</a>
+                </nav>
+            </div>
+        </div>
+        <p class="pied-copyright">© {{ annee }} {{ restaurant.nom }} · Cuisine sénégalaise faite maison</p>
     </footer>
+
+    <a class="whatsapp-flottant" href="https://wa.me/{{ restaurant.whatsapp }}" target="_blank" rel="noopener"
+       aria-label="Nous écrire sur WhatsApp">{{ icone("whatsapp", 28) }}</a>
+
+    <script src="{{ url_for('static', filename='site.js') }}" defer></script>
 </body>
 </html>

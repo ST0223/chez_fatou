@@ -1,0 +1,37 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone, etoiles, prix, photo %}
+
+{% block titre %}Plats{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <p class="surtitre">La carte</p>
+        <h1>Plats <span class="compte">{{ plats|length }}</span></h1>
+    </div>
+    <a class="bouton bouton-petit" href="{{ url_for('ajouter_plat') }}">{{ icone("plus", 16) }} Ajouter un plat</a>
+</div>
+
+<div class="liste-plats-admin">
+    {% for plat in plats %}
+        <article class="plat-admin apparition" style="--delai: {{ (loop.index0 % 4) * 0.05 }}s">
+            {{ photo(plat, "plat-admin-photo") }}
+            <div class="plat-admin-texte">
+                <strong>{{ plat.nom }}</strong>
+                {{ etoiles(plat.note) }}
+                {% if plat.description %}<span class="discret petit">{{ plat.description }}</span>{% endif %}
+            </div>
+            <div class="plat-admin-prix">
+                {{ prix(plat) }}
+                {% if plat.remise %}<span class="pastille-promo pastille-statique">−{{ plat.remise }} %</span>{% endif %}
+            </div>
+            <div class="plat-admin-actions">
+                <a class="bouton-icone" href="{{ url_for('modifier_plat', id_plat=plat.id) }}" aria-label="Modifier {{ plat.nom }}" title="Modifier">{{ icone("crayon", 18) }}</a>
+                <a class="bouton-icone bouton-icone-danger" href="{{ url_for('supprimer_plat', id_plat=plat.id) }}" aria-label="Supprimer {{ plat.nom }}" title="Supprimer">{{ icone("poubelle", 18) }}</a>
+            </div>
+        </article>
+    {% else %}
+        <p class="vide vide-large">{{ icone("plat", 26) }} Aucun plat pour le moment.</p>
+    {% endfor %}
+</div>
+{% endblock %}

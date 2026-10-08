@@ -1,49 +1,79 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icone %}
 
-{% block titre %}Réserver · Chez Fatou{% endblock %}
+{% block titre %}Réserver · {{ restaurant.nom }}{% endblock %}
 
 {% block contenu %}
-    <h1>Réserver une table</h1>
-    <p class="centre aide">Nous vous accueillons {{ texte_horaires }}.</p>
+<section class="bandeau-page bandeau-compact">
+    <div class="conteneur">
+        <p class="surtitre entree">Une table vous attend</p>
+        <h1 class="entree" style="--delai: .1s">Réserver une table</h1>
+    </div>
+</section>
 
-    {% for erreur in erreurs %}
-        <p class="message erreur">{{ erreur }}</p>
-    {% endfor %}
+<section class="section section-serree">
+    <div class="conteneur page-reservation">
+        <aside class="carte-infos-resa apparition">
+            <h2>Bon à savoir</h2>
+            <p>{{ icone("horloge", 18) }} Nous vous accueillons {{ texte_horaires }}.</p>
+            <p>{{ icone("personnes", 18) }} Jusqu'à {{ max_personnes }} personnes par réservation.</p>
+            <p>{{ icone("telephone", 18) }} Pour un groupe plus grand ou un événement, appelez-nous ou écrivez-nous :</p>
+            <div class="boutons-groupe">
+                <a class="bouton bouton-petit bouton-whatsapp" href="https://wa.me/{{ restaurant.whatsapp }}" target="_blank" rel="noopener">{{ icone("whatsapp", 18) }} WhatsApp</a>
+                <a class="bouton bouton-petit bouton-contour-clair" href="tel:{{ restaurant.telephone_lien }}">{{ icone("telephone", 16) }} Appeler</a>
+            </div>
+        </aside>
 
-    <form method="post" class="formulaire">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <h2>1. Quand ?</h2>
-        <label for="date_reservation">Date</label>
-        <input type="date" id="date_reservation" name="date_reservation"
-               value="{{ formulaire.get('date_reservation', '') }}"
-               min="{{ date_min }}" max="{{ date_max }}" required>
+        <div class="apparition" style="--delai: .1s">
+            {% for erreur in erreurs %}<p class="message erreur">{{ erreur }}</p>{% endfor %}
 
-        <label for="heure">Heure d'arrivée</label>
-        <select id="heure" name="heure" required>
-            <option value="">-- Choisir --</option>
-            {% for creneau in creneaux %}
-                <option value="{{ creneau }}" {% if formulaire.get('heure') == creneau %}selected{% endif %}>
-                    {{ creneau | heure }}
-                </option>
-            {% endfor %}
-        </select>
+            <form method="post" class="carte-formulaire">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-        <label for="personnes">Nombre de personnes</label>
-        <input type="number" id="personnes" name="personnes"
-               value="{{ formulaire.get('personnes', 2) }}" min="1" max="{{ max_personnes }}" required>
+                <h2><span class="etape-numero">1</span> Quand ?</h2>
+                <div class="champs-trois">
+                    <div class="champ">
+                        <label for="date_reservation">Date</label>
+                        <input type="date" id="date_reservation" name="date_reservation"
+                               value="{{ formulaire.get('date_reservation', '') }}" min="{{ date_min }}" max="{{ date_max }}" required>
+                    </div>
+                    <div class="champ">
+                        <label for="heure">Heure d'arrivée</label>
+                        <select id="heure" name="heure" required>
+                            <option value="">Choisir…</option>
+                            {% for creneau in creneaux %}
+                                <option value="{{ creneau }}" {% if formulaire.get('heure') == creneau %}selected{% endif %}>{{ creneau|heure }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                    <div class="champ">
+                        <label for="personnes">Personnes</label>
+                        <input type="number" id="personnes" name="personnes" value="{{ formulaire.get('personnes', 2) }}"
+                               min="1" max="{{ max_personnes }}" required>
+                    </div>
+                </div>
 
-        <h2>2. Vos coordonnées</h2>
-        <label for="nom_client">Nom</label>
-        <input type="text" id="nom_client" name="nom_client" value="{{ formulaire.get('nom_client', '') }}"
-               maxlength="100" autocomplete="name" required>
+                <h2><span class="etape-numero">2</span> Vos coordonnées</h2>
+                <div class="champs-deux">
+                    <div class="champ">
+                        <label for="nom_client">Nom</label>
+                        <input type="text" id="nom_client" name="nom_client" value="{{ formulaire.get('nom_client', '') }}"
+                               maxlength="100" autocomplete="name" required>
+                    </div>
+                    <div class="champ">
+                        <label for="telephone">Téléphone</label>
+                        <input type="tel" id="telephone" name="telephone" value="{{ formulaire.get('telephone', '') }}"
+                               maxlength="20" autocomplete="tel" placeholder="77 123 45 67" required>
+                    </div>
+                </div>
+                <div class="champ">
+                    <label for="message">Message <span class="facultatif">(facultatif : anniversaire, chaise bébé…)</span></label>
+                    <textarea id="message" name="message" maxlength="255" rows="3">{{ formulaire.get('message', '') }}</textarea>
+                </div>
 
-        <label for="telephone">Téléphone</label>
-        <input type="tel" id="telephone" name="telephone" value="{{ formulaire.get('telephone', '') }}"
-               maxlength="20" autocomplete="tel" required>
-
-        <label for="message">Message <span class="aide">(facultatif : anniversaire, chaise bébé…)</span></label>
-        <textarea id="message" name="message" maxlength="255" rows="3">{{ formulaire.get('message', '') }}</textarea>
-
-        <button type="submit" class="bouton">Réserver</button>
-    </form>
+                <button type="submit" class="bouton bouton-large">{{ icone("calendrier", 18) }} Réserver</button>
+            </form>
+        </div>
+    </div>
+</section>
 {% endblock %}

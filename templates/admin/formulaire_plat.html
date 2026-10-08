@@ -1,0 +1,67 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone, photo %}
+
+{% block titre %}{{ titre }}{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <a class="lien-retour" href="{{ url_for('gestion_plats') }}">{{ icone("retour", 16) }} Retour aux plats</a>
+        <h1>{{ titre }}</h1>
+    </div>
+</div>
+
+{% for erreur in erreurs %}<p class="message erreur">{{ erreur }}</p>{% endfor %}
+
+{# enctype="multipart/form-data" : obligatoire pour envoyer un fichier (la photo) #}
+<form method="post" enctype="multipart/form-data" class="formulaire-plat">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="panneau">
+        <div class="champ">
+            <label for="nom">Nom du plat</label>
+            <input type="text" id="nom" name="nom" value="{{ plat.nom }}" maxlength="100" required>
+        </div>
+        <div class="champ">
+            <label for="description">Description <span class="facultatif">(255 caractères max.)</span></label>
+            <textarea id="description" name="description" maxlength="255" rows="3">{{ plat.description }}</textarea>
+        </div>
+        <div class="champs-trois">
+            <div class="champ">
+                <label for="prix">Prix (FCFA)</label>
+                <input type="number" id="prix" name="prix" value="{{ plat.prix }}" min="1" step="1" required>
+            </div>
+            <div class="champ">
+                <label for="remise">Promotion (%)</label>
+                <input type="number" id="remise" name="remise" value="{{ plat.remise }}" min="0" max="70" step="1">
+            </div>
+            <div class="champ">
+                <label for="note">Note (3 à 5 ★)</label>
+                <input type="number" id="note" name="note" value="{{ plat.note if plat.note is not none else 4.5 }}" min="3" max="5" step="0.1" required>
+            </div>
+        </div>
+    </div>
+
+    <div class="panneau">
+        <p class="champ-titre">Photo du plat</p>
+        <div class="zone-photo">
+            <div class="apercu-photo" data-apercu>
+                {{ photo(plat, "apercu-image") }}
+            </div>
+            <div>
+                <label class="bouton bouton-petit bouton-contour" for="photo">{{ icone("plus", 16) }} Choisir une photo</label>
+                <input class="visuellement-cache" type="file" id="photo" name="photo" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" data-choix-photo>
+                <p class="discret petit">JPG, PNG ou WEBP · 3 Mo maximum.</p>
+                {% if plat.image and plat.id is defined %}
+                    <label class="case-a-cocher"><input type="checkbox" name="retirer_photo" value="1"> Retirer la photo actuelle</label>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="actions-formulaire">
+        <a class="bouton bouton-contour" href="{{ url_for('gestion_plats') }}">Annuler</a>
+        <button type="submit" class="bouton">{{ icone("check", 18) }} {{ bouton }}</button>
+    </div>
+</form>
+{% endblock %}

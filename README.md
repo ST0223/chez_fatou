@@ -1,8 +1,15 @@
 # Chez Fatou
 
-Site web du restaurant **Chez Fatou** : affichage du menu à partir d'une base de données.
+*La teranga dans chaque assiette.*
 
-Réalisé avec **Python**, **Flask** et **MySQL**.
+Site web du restaurant (fictif) **Chez Fatou**, cuisine sénégalaise :
+
+- **côté clients** : accueil, menu avec photos, étoiles, promotions et recherche, histoire du restaurant et de la cheffe, commande en ligne, réservation de table, contacts WhatsApp / Facebook / TikTok ;
+- **côté gestion** (`/admin`, protégé par mot de passe) : tableau de bord, suivi des commandes et des réservations,
+  livraisons (carte de Dakar, 5 livreurs avec zones d'intervention et position connue, attribution des courses),
+  avis des clients (notes des plats et des livraisons, modération), gestion des plats (photo, note, promotion).
+
+Réalisé avec **Python**, **Flask**, **MySQL**, HTML / CSS et un peu de JavaScript.
 
 ## Installation
 
@@ -47,19 +54,42 @@ Réalisé avec **Python**, **Flask** et **MySQL**.
    python creer_admin.py
    ```
 
+6. Photos des plats : placer les images dans `static/images/plats/`
+   (`thieboudienne.jpg`, `yassa-poulet.jpg`, `mafe.jpg`, `thiou-boulettes.jpg`),
+   ou les envoyer depuis l'espace de gestion. Elles ne sont pas fournies dans le dépôt.
+
+**Mise à jour d'une base existante**, sans rien effacer (depuis le dossier du projet, dans l'ordre, une seule fois chacun) :
+
+```powershell
+python -m migrations.migrer_v2  # plats : description, photo, note, promotion
+python -m migrations.migrer_v3  # livreurs, zone et livreur des commandes, avis
+python -m migrations.migrer_v4  # jeton secret des factures
+python -m migrations.migrer_v5  # mode de paiement (espèces, Orange Money, Wave) et paiement reçu
+python -m migrations.migrer_v6  # en livraison, le mode de paiement est noté par le livreur (« à déterminer »)
+```
+
 ## Lancement
 
 ```powershell
 python app.py
 ```
 
-Puis ouvrir http://127.0.0.1:5000/menu dans le navigateur.
+- Site client : http://127.0.0.1:5000/
+- Espace de gestion : http://127.0.0.1:5000/admin
 
 ## Organisation
 
 | Fichier | Rôle |
 |---|---|
-| `app.py` | les pages du site (routes Flask) |
+| `app.py` | les pages du site (routes Flask) et les réglages du restaurant (`RESTAURANT`, horaires, créneaux) |
 | `db.py` | la connexion à MySQL |
-| `init_db.py` | création de la base et des plats de départ |
-| `templates/` | les pages HTML |
+| `init_db.py` | création de la base et des plats de départ (⚠️ remet tout à zéro) |
+| `migrations/` (`migrer_v2.py` à `migrer_v6.py`) | mises à jour d'une base existante, sans perte |
+| `donnees_depart.py` | les 5 livreurs de départ |
+| `creer_admin.py` | création du compte de gestion |
+| `templates/` | les pages clients ; `templates/admin/` les pages de gestion ; `_macros.html` les morceaux réutilisables |
+| `static/style.css`, `static/admin.css` | l'apparence (couleurs dans `:root`) |
+| `static/site.js` | animations, recherche instantanée, total de commande en direct |
+| `static/images/logo.svg` | le logo |
+| `docs/` | le guide Word du projet |
+| `inspiration/` | images d'inspiration (non publiées sur GitHub) |

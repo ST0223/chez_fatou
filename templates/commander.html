@@ -1,57 +1,134 @@
 {% extends "base.html" %}
+{% from "_macros.html" import icone, prix, photo %}
 
-{% block titre %}Commander · Chez Fatou{% endblock %}
+{% block titre %}Commander · {{ restaurant.nom }}{% endblock %}
 
 {% block contenu %}
-    <h1>Commander</h1>
+<section class="bandeau-page bandeau-compact">
+    <div class="conteneur">
+        <p class="surtitre entree">À emporter ou en livraison</p>
+        <h1 class="entree" style="--delai: .1s">Commander</h1>
+    </div>
+</section>
 
-    {% for erreur in erreurs %}
-        <p class="message erreur">{{ erreur }}</p>
-    {% endfor %}
-
-    <form method="post" class="formulaire formulaire-large">
+<section class="section section-serree">
+    <form method="post" class="conteneur page-commande" data-commande>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
-        <h2>1. Vos plats</h2>
-        <ul class="menu">
-            {% for plat in plats %}
-                {% set champ = "quantite_" ~ plat["id"] %}
-                <li>
-                    <label for="{{ champ }}" class="nom">{{ plat["nom"] }}</label>
-                    <span class="pointilles"></span>
-                    <span class="prix">{{ plat["prix"] }} FCFA</span>
-                    <input type="number" id="{{ champ }}" name="{{ champ }}" class="quantite"
-                           value="{{ formulaire.get(champ, 0) }}" min="0" max="20">
-                </li>
-            {% endfor %}
-        </ul>
+        <div class="commande-principal">
+            {% for erreur in erreurs %}<p class="message erreur">{{ erreur }}</p>{% endfor %}
 
-        <h2>2. Vos coordonnées</h2>
-        <label for="nom_client">Nom</label>
-        <input type="text" id="nom_client" name="nom_client" value="{{ formulaire.get('nom_client', '') }}"
-               maxlength="100" autocomplete="name" required>
+            <div class="carte-formulaire apparition">
+                <h2><span class="etape-numero">1</span> Vos plats</h2>
+                <ul class="liste-commande">
+                    {% for plat in plats %}
+                        {% set champ = "quantite_" ~ plat.id %}
+                        <li class="ligne-commande" data-ligne data-nom="{{ plat.nom }}" data-prix="{{ plat.prix_final }}">
+                            {{ photo(plat, "ligne-photo") }}
+                            <div class="ligne-texte">
+                                <label for="{{ champ }}">{{ plat.nom }}</label>
+                                {{ prix(plat) }}
+                            </div>
+                            <div class="compteur">
+                                <button type="button" class="compteur-bouton" data-moins aria-label="Retirer un {{ plat.nom }}">{{ icone("moins", 16) }}</button>
+                                <input type="number" id="{{ champ }}" name="{{ champ }}" min="0" max="20"
+                                       value="{{ formulaire.get(champ, 0) }}" data-quantite inputmode="numeric">
+                                <button type="button" class="compteur-bouton" data-plus aria-label="Ajouter un {{ plat.nom }}">{{ icone("plus", 16) }}</button>
+                            </div>
+                        </li>
+                    {% endfor %}
+                </ul>
+            </div>
 
-        <label for="telephone">Téléphone</label>
-        <input type="tel" id="telephone" name="telephone" value="{{ formulaire.get('telephone', '') }}"
-               maxlength="20" autocomplete="tel" required>
+            <div class="carte-formulaire apparition">
+                <h2><span class="etape-numero">2</span> Vos coordonnées</h2>
+                <div class="champs-deux">
+                    <div class="champ">
+                        <label for="nom_client">Nom</label>
+                        <input type="text" id="nom_client" name="nom_client" value="{{ formulaire.get('nom_client', '') }}"
+                               maxlength="100" autocomplete="name" required>
+                    </div>
+                    <div class="champ">
+                        <label for="telephone">Téléphone</label>
+                        <input type="tel" id="telephone" name="telephone" value="{{ formulaire.get('telephone', '') }}"
+                               maxlength="20" autocomplete="tel" placeholder="77 123 45 67" required>
+                    </div>
+                </div>
+            </div>
 
-        <h2>3. Retrait ou livraison</h2>
-        {% set mode = formulaire.get("mode", "emporter") %}
-        <fieldset class="choix">
-            <label>
-                <input type="radio" name="mode" value="emporter" {% if mode == "emporter" %}checked{% endif %}>
-                À emporter
-            </label>
-            <label>
-                <input type="radio" name="mode" value="livraison" {% if mode == "livraison" %}checked{% endif %}>
-                Livraison
-            </label>
-        </fieldset>
+            <div class="carte-formulaire apparition">
+                <h2><span class="etape-numero">3</span> Retrait ou livraison</h2>
+                {% set mode = formulaire.get("mode", "emporter") %}
+                <fieldset class="choix-pastilles">
+                    <legend class="visuellement-cache">Mode de retrait</legend>
+                    <label class="pastille-choix">
+                        <input type="radio" name="mode" value="emporter" {% if mode == "emporter" %}checked{% endif %}>
+                        <span>{{ icone("sac", 20) }} À emporter</span>
+                    </label>
+                    <label class="pastille-choix">
+                        <input type="radio" name="mode" value="livraison" {% if mode == "livraison" %}checked{% endif %}>
+                        <span>{{ icone("livraison", 20) }} Livraison</span>
+                    </label>
+                </fieldset>
+                <div class="champs-deux champs-adresse" data-adresse>
+                    <div class="champ">
+                        <label for="adresse">Adresse précise</label>
+                        <input type="text" id="adresse" name="adresse" value="{{ formulaire.get('adresse', '') }}"
+                               maxlength="255" autocomplete="street-address" placeholder="Quartier, rue, repère… (ex. : Ouakam, près de la mosquée)"
+                               data-adresse-saisie>
+                    </div>
+                    <div class="champ">
+                        <label for="zone">Zone <span class="facultatif">(détectée automatiquement)</span></label>
+                        <select id="zone" name="zone" data-zone-commande>
+                            <option value="">Détection d'après l'adresse…</option>
+                            {% for zone in zones %}
+                                <option value="{{ zone }}" {% if formulaire.get('zone') == zone %}selected{% endif %}>{{ zone }}</option>
+                            {% endfor %}
+                            <option value="{{ autre_zone }}" {% if formulaire.get('zone') == autre_zone %}selected{% endif %}>{{ autre_zone }}</option>
+                        </select>
+                    </div>
+                    <p class="zone-detectee" data-zone-detectee aria-live="polite"></p>
+                </div>
+                {# Les mots qui permettent de reconnaître les zones, lus par site.js #}
+                <script id="mots-des-zones" type="application/json">{{ {"zones": mots_des_zones, "autre": autre_zone}|tojson }}</script>
+            </div>
 
-        <label for="adresse">Adresse <span class="aide">(uniquement pour la livraison)</span></label>
-        <input type="text" id="adresse" name="adresse" value="{{ formulaire.get('adresse', '') }}"
-               maxlength="255" autocomplete="street-address">
+            <div class="carte-formulaire apparition">
+                <h2><span class="etape-numero">4</span> Paiement</h2>
+                <p class="info-paiement" data-paiement-livraison hidden>{{ icone("livraison", 18) }} <span>Vous réglez <strong>à l'arrivée du livreur</strong>, au choix : espèces, Orange Money ou Wave.</span></p>
+                <div data-paiement-choix>
+                {% set paiement = formulaire.get("paiement", "especes") %}
+                <fieldset class="choix-pastilles">
+                    <legend class="visuellement-cache">Mode de paiement</legend>
+                    <label class="pastille-choix">
+                        <input type="radio" name="paiement" value="especes" {% if paiement == "especes" %}checked{% endif %} data-choix-paiement>
+                        <span><span class="logo-paiement logo-especes">{{ icone("argent", 16) }}</span> Espèces</span>
+                    </label>
+                    <label class="pastille-choix">
+                        <input type="radio" name="paiement" value="orange_money" {% if paiement == "orange_money" %}checked{% endif %} data-choix-paiement>
+                        <span><span class="logo-paiement logo-om">OM</span> Orange Money</span>
+                    </label>
+                    <label class="pastille-choix">
+                        <input type="radio" name="paiement" value="wave" {% if paiement == "wave" %}checked{% endif %} data-choix-paiement>
+                        <span><span class="logo-paiement logo-wave">W</span> Wave</span>
+                    </label>
+                </fieldset>
+                <p class="info-paiement" data-info-paiement="especes">{{ icone("argent", 18) }} <span>Vous réglez en espèces au moment du retrait. Pensez à prévoir l'appoint.</span></p>
+                <p class="info-paiement" data-info-paiement="orange_money">{{ icone("telephone", 18) }} <span>Après validation, envoyez le montant par Orange Money au <strong>{{ restaurant.numero_orange_money }}</strong>, avec votre n° de commande en motif.</span></p>
+                <p class="info-paiement" data-info-paiement="wave">{{ icone("telephone", 18) }} <span>Après validation, envoyez le montant par Wave au <strong>{{ restaurant.numero_wave }}</strong>, avec votre n° de commande en motif.</span></p>
+                </div>
+            </div>
+        </div>
 
-        <button type="submit" class="bouton">Valider la commande</button>
+        <aside class="recapitulatif apparition" style="--delai: .15s" aria-live="polite">
+            <h2>Votre commande</h2>
+            <ul class="recap-lignes" data-resume>
+                <li class="recap-vide">Aucun plat pour l'instant.</li>
+            </ul>
+            <p class="recap-total"><span>Total</span><strong data-total>0 FCFA</strong></p>
+            <button type="submit" class="bouton bouton-large">{{ icone("check", 18) }} Valider la commande</button>
+            <p class="recap-note">Le total définitif est confirmé à la validation. Paiement en espèces, Orange Money ou Wave.</p>
+        </aside>
     </form>
+</section>
 {% endblock %}

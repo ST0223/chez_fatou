@@ -1,0 +1,99 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone %}
+
+{% block titre %}Livraisons{% endblock %}
+
+{% block tete %}
+    {# Leaflet : bibliothèque de cartes (gratuite), avec le fond de carte OpenStreetMap #}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <p class="surtitre">Suivi en direct</p>
+        <h1>Livraisons</h1>
+    </div>
+</div>
+
+<div class="livraisons-grille">
+    <section class="panneau panneau-carte apparition">
+        <div class="panneau-entete">
+            <h2>Carte de Dakar</h2>
+            <ul class="legende">
+                <li><span class="point point-restaurant"></span> Restaurant</li>
+                <li><span class="point point-libre"></span> Libre</li>
+                <li><span class="point point-course"></span> En course</li>
+                <li><span class="point point-pause"></span> En pause</li>
+                <li><span class="point point-client"></span> Client à livrer</li>
+            </ul>
+        </div>
+        <div id="carte-livraisons" class="carte-livraisons" role="img" aria-label="Carte des livreurs et des livraisons en cours"></div>
+        {# Les données de la carte, au format JSON, lues par site.js #}
+        <script id="donnees-carte" type="application/json">{{ carte|tojson }}</script>
+        <p class="discret petit">Positions connues à partir du dernier quartier signalé par chaque livreur.</p>
+    </section>
+
+    <section class="panneau apparition" style="--delai: .1s">
+        <div class="panneau-entete">
+            <h2>À livrer <span class="compte">{{ a_livrer|length }}</span></h2>
+        </div>
+        {% for commande in a_livrer %}
+            <article class="livraison">
+                <div class="livraison-tete">
+                    <strong>n°{{ commande.id }} · {{ commande.nom_client }}</strong>
+                    <span class="badge statut-{{ commande.statut }}">{{ statuts[commande.statut] }}</span>
+                </div>
+                <p class="discret petit">{{ icone("lieu", 14) }} <strong>{{ commande.zone or "Zone ?" }}</strong> · {{ commande.adresse }} · {{ commande.total|fcfa }}</p>
+                {% include "admin/_choix_livreur.html" %}
+            </article>
+        {% else %}
+            <p class="vide">{{ icone("check", 22) }} Aucune livraison en attente.</p>
+        {% endfor %}
+    </section>
+</div>
+
+<h2 class="titre-section-admin">Les livreurs</h2>
+<div class="grille-livreurs">
+    {% for livreur in livreurs %}
+        <article class="carte-livreur apparition" style="--delai: {{ (loop.index0 % 3) * 0.06 }}s">
+            <div class="carte-livreur-tete">
+                <span class="avatar avatar-{{ livreur.etat }}" aria-hidden="true">{{ livreur.nom[:1] }}</span>
+                <div>
+                    <strong>{{ livreur.nom }}</strong>
+                    <span class="discret petit">{{ livreur.vehicule }}</span>
+                </div>
+                <span class="badge etat-{{ livreur.etat }}">
+                    {% if livreur.etat == "libre" %}Libre{% elif livreur.etat == "course" %}{{ livreur.courses }} course{% if livreur.courses > 1 %}s{% endif %}{% else %}En pause{% endif %}
+                </span>
+            </div>
+
+            <p class="carte-livreur-contact">
+                <a href="tel:{{ livreur.telephone|replace(' ', '') }}">{{ icone("telephone", 15) }} {{ livreur.telephone }}</a>
+                <a class="mini-lien mini-lien-whatsapp" href="https://wa.me/{{ livreur.telephone|replace(' ', '')|replace('+', '') }}" target="_blank" rel="noopener" aria-label="WhatsApp de {{ livreur.nom }}">{{ icone("whatsapp", 15) }}</a>
+            </p>
+
+            <p class="etiquette-titre">Zones d'intervention</p>
+            <ul class="puces-zones">
+                {% for zone in livreur.zones %}<li>{{ zone }}</li>{% endfor %}
+            </ul>
+
+            <form method="post" action="{{ url_for('modifier_livreur', id_livreur=livreur.id) }}" class="form-position">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <label class="etiquette-titre" for="position-{{ livreur.id }}">{{ icone("lieu", 14) }} Position connue</label>
+                <div class="form-position-ligne">
+                    <select id="position-{{ livreur.id }}" name="position">
+                        {% for zone in zones %}<option value="{{ zone }}" {% if zone == livreur.position %}selected{% endif %}>{{ zone }}</option>{% endfor %}
+                    </select>
+                    <label class="interrupteur">
+                        <input type="checkbox" name="disponible" value="1" {% if livreur.disponible %}checked{% endif %}>
+                        <span>Disponible</span>
+                    </label>
+                </div>
+                <button type="submit" class="bouton bouton-mini bouton-contour">Mettre à jour</button>
+            </form>
+        </article>
+    {% endfor %}
+</div>
+{% endblock %}

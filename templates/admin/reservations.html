@@ -1,0 +1,73 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone %}
+
+{% block titre %}Réservations{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <p class="surtitre">Suivi</p>
+        <h1>Réservations</h1>
+    </div>
+</div>
+
+<section class="panneau apparition">
+    <div class="panneau-entete"><h2>Remplissage des prochains créneaux</h2></div>
+    {% for creneau in remplissage %}
+        {% set taux = (creneau.couverts / capacite * 100)|round|int %}
+        <div class="remplissage">
+            <span class="remplissage-creneau">{{ creneau.date_reservation|date_fr }} · {{ creneau.heure|heure }}</span>
+            <span class="jauge" role="img" aria-label="{{ creneau.couverts }} couverts sur {{ capacite }}">
+                <span class="jauge-niveau {% if taux >= 90 %}jauge-pleine{% elif taux >= 60 %}jauge-moyenne{% endif %}" style="--taux: {{ [taux, 100]|min }}%"></span>
+            </span>
+            <span class="remplissage-chiffres">{{ creneau.couverts }} / {{ capacite }} <small>({{ creneau.tables_reservees }} table{% if creneau.tables_reservees > 1 %}s{% endif %})</small></span>
+        </div>
+    {% else %}
+        <p class="vide">{{ icone("calendrier", 22) }} Aucune réservation à venir.</p>
+    {% endfor %}
+</section>
+
+<nav class="onglets-admin" aria-label="Filtrer les réservations">
+    <a href="{{ url_for('liste_reservations', vue='a_venir') }}" {% if vue == 'a_venir' %}aria-current="page"{% endif %}>À venir <span>{{ compteurs.a_venir }}</span></a>
+    <a href="{{ url_for('liste_reservations', vue='passees') }}" {% if vue == 'passees' %}aria-current="page"{% endif %}>Passées <span>{{ compteurs.passees }}</span></a>
+    <a href="{{ url_for('liste_reservations', vue='annulees') }}" {% if vue == 'annulees' %}aria-current="page"{% endif %}>Annulées <span>{{ compteurs.annulees }}</span></a>
+</nav>
+
+<div class="grille-cartes-admin">
+    {% for reservation in reservations %}
+        <article class="carte-admin apparition" style="--delai: {{ (loop.index0 % 3) * 0.06 }}s">
+            <div class="carte-admin-entete">
+                <div>
+                    <strong>{{ reservation.date_reservation|date_fr }}</strong>
+                    <span class="discret">Arrivée à {{ reservation.heure|heure }}</span>
+                </div>
+                <span class="badge statut-{{ reservation.statut }}">{{ statuts[reservation.statut] }}</span>
+            </div>
+
+            <p class="carte-admin-client">
+                {{ icone("personnes", 16) }} <strong>{{ reservation.personnes }} pers.</strong> · {{ reservation.nom_client }}
+                · <a href="tel:{{ reservation.telephone }}">{{ reservation.telephone }}</a>
+            </p>
+            {% if reservation.message %}<p class="carte-admin-message">💬 {{ reservation.message }}</p>{% endif %}
+            <p class="discret petit">Réservation n°{{ reservation.id }}, faite le {{ reservation.date_creation.strftime("%d/%m/%Y à %H:%M") }}</p>
+
+            <div class="carte-admin-pied carte-admin-pied-droite">
+                {% set actions = {
+                    "en_attente": [("confirmee", "Confirmer", ""), ("annulee", "Annuler", "bouton-danger")],
+                    "confirmee": [("annulee", "Annuler", "bouton-danger")],
+                    "annulee": [("en_attente", "Remettre en attente", "bouton-contour")],
+                } %}
+                {% for statut, libelle, style in actions[reservation.statut] %}
+                    <form method="post" action="{{ url_for('changer_statut_reservation', id_reservation=reservation.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="statut" value="{{ statut }}">
+                        <button type="submit" class="bouton bouton-mini {{ style }}">{{ libelle }}</button>
+                    </form>
+                {% endfor %}
+            </div>
+        </article>
+    {% else %}
+        <p class="vide vide-large">{{ icone("calendrier", 26) }} Aucune réservation ici pour le moment.</p>
+    {% endfor %}
+</div>
+{% endblock %}

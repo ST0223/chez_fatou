@@ -1,0 +1,61 @@
+{% from "_macros.html" import icone %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{% block titre %}Gestion{% endblock %} · {{ restaurant.nom }}</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/logo.svg') }}" type="image/svg+xml">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+    {% block tete %}{% endblock %}
+    <script>document.documentElement.classList.add("js");</script>
+</head>
+<body class="admin">
+
+{% if session.utilisateur %}
+    {# ===== Fatou est connectée : barre latérale + contenu ===== #}
+    {% set page = request.endpoint %}
+    <aside class="barre-laterale">
+        <a class="admin-marque" href="{{ url_for('tableau_de_bord') }}">
+            <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="42" height="42">
+            <span>{{ restaurant.nom }}<small>Espace gestion</small></span>
+        </a>
+
+        <nav class="admin-nav" aria-label="Gestion">
+            <a href="{{ url_for('tableau_de_bord') }}" {% if page == 'tableau_de_bord' %}aria-current="page"{% endif %}>{{ icone("tableau", 20) }} Tableau de bord</a>
+            <a href="{{ url_for('liste_commandes') }}" {% if page == 'liste_commandes' %}aria-current="page"{% endif %}>{{ icone("sac", 20) }} Commandes</a>
+            <a href="{{ url_for('livraisons') }}" {% if page == 'livraisons' %}aria-current="page"{% endif %}>{{ icone("livraison", 20) }} Livraisons</a>
+            <a href="{{ url_for('liste_reservations') }}" {% if page == 'liste_reservations' %}aria-current="page"{% endif %}>{{ icone("calendrier", 20) }} Réservations</a>
+            <a href="{{ url_for('liste_avis') }}" {% if page == 'liste_avis' %}aria-current="page"{% endif %}>{{ icone("etoile", 20) }} Avis</a>
+            <a href="{{ url_for('gestion_plats') }}" {% if page in ('gestion_plats', 'ajouter_plat', 'modifier_plat', 'supprimer_plat') %}aria-current="page"{% endif %}>{{ icone("plat", 20) }} Plats</a>
+        </nav>
+
+        <div class="admin-bas">
+            <a href="{{ url_for('accueil') }}" target="_blank" rel="noopener">{{ icone("oeil", 18) }} Voir le site</a>
+            <form method="post" action="{{ url_for('se_deconnecter') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit">{{ icone("sortie", 18) }} Déconnexion</button>
+            </form>
+            <p class="admin-utilisateur">Connectée : <strong>{{ session.utilisateur }}</strong></p>
+        </div>
+    </aside>
+
+    <main class="admin-contenu">
+        {% for message in get_flashed_messages() %}<p class="message succes">{{ message }}</p>{% endfor %}
+        {% block contenu %}{% endblock %}
+    </main>
+{% else %}
+    {# ===== Pas connectée : uniquement le logo et la page demandée (la connexion) ===== #}
+    <main class="admin-porte">
+        {% block porte %}{% endblock %}
+    </main>
+{% endif %}
+
+<script src="{{ url_for('static', filename='site.js') }}" defer></script>
+</body>
+</html>
