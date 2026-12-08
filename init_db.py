@@ -1,21 +1,12 @@
-import os
-import mysql.connector
 from db import connecter
 from donnees_depart import LIVREURS
 
-# ATTENTION : ce script remet à zéro les plats, les livreurs, les commandes, les réservations ET les avis.
+# ATTENTION : ce script remet à zéro les plats, les photos, les livreurs, les commandes, les réservations ET les avis.
 # Le compte de gestion (table utilisateurs) est conservé.
+# La base elle-même est créée depuis le site de Neon : ce script ne fait que créer les tables.
 
-connexion = connecter(avec_base=False)
+connexion = connecter()
 curseur = connexion.cursor()
-
-nom_base = os.getenv("DB_NAME")
-try:
-    curseur.execute(f"CREATE DATABASE IF NOT EXISTS `{nom_base}` CHARACTER SET utf8mb4")
-except mysql.connector.Error:
-    # Chez un hébergeur, la base est créée depuis son site : on n'a pas le droit de le faire ici
-    print(f"(Base « {nom_base} » non créée par le script : on utilise celle de l'hébergeur.)")
-curseur.execute(f"USE `{nom_base}`")
 
 # On supprime d'abord les tables qui pointent vers les autres
 curseur.execute("DROP TABLE IF EXISTS avis")
@@ -24,10 +15,21 @@ curseur.execute("DROP TABLE IF EXISTS lignes_commande")
 curseur.execute("DROP TABLE IF EXISTS commandes")
 curseur.execute("DROP TABLE IF EXISTS livreurs")
 curseur.execute("DROP TABLE IF EXISTS plats")
+curseur.execute("DROP TABLE IF EXISTS photos")
+
+# Les photos de plats envoyées depuis l'espace de gestion sont rangées DANS la base :
+# en ligne (Vercel), le serveur ne garde pas les fichiers qu'on lui envoie.
+curseur.execute("""
+    CREATE TABLE photos (
+        id SERIAL PRIMARY KEY,
+        type_mime VARCHAR(20) NOT NULL,
+        donnees BYTEA NOT NULL
+    )
+""")
 
 curseur.execute("""
     CREATE TABLE plats (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         nom VARCHAR(100) NOT NULL,
         prix INT NOT NULL,
         description VARCHAR(255) NOT NULL DEFAULT '',
@@ -39,7 +41,7 @@ curseur.execute("""
 
 curseur.execute("""
     CREATE TABLE livreurs (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         nom VARCHAR(100) NOT NULL,
         telephone VARCHAR(20) NOT NULL,
         vehicule VARCHAR(40) NOT NULL,
@@ -51,26 +53,28 @@ curseur.execute("""
 
 curseur.execute("""
     CREATE TABLE commandes (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         nom_client VARCHAR(100) NOT NULL,
         telephone VARCHAR(20) NOT NULL,
-        mode ENUM('emporter', 'livraison') NOT NULL,
+        mode VARCHAR(20) NOT NULL CHECK (mode IN ('emporter', 'livraison')),
         zone VARCHAR(60),
         adresse VARCHAR(255),
         total INT NOT NULL,
-        statut ENUM('nouvelle', 'en_preparation', 'prete', 'livree') NOT NULL DEFAULT 'nouvelle',
-        paiement ENUM('a_determiner', 'especes', 'orange_money', 'wave') NOT NULL DEFAULT 'a_determiner',
+        statut VARCHAR(20) NOT NULL DEFAULT 'nouvelle'
+            CHECK (statut IN ('nouvelle', 'en_preparation', 'prete', 'livree')),
+        paiement VARCHAR(20) NOT NULL DEFAULT 'a_determiner'
+            CHECK (paiement IN ('a_determiner', 'especes', 'orange_money', 'wave')),
         payee BOOLEAN NOT NULL DEFAULT FALSE,
         livreur_id INT,
         jeton_facture CHAR(32) UNIQUE,
-        date_commande DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        date_commande TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (livreur_id) REFERENCES livreurs(id) ON DELETE SET NULL
     )
 """)
 
 curseur.execute("""
     CREATE TABLE lignes_commande (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         commande_id INT NOT NULL,
         plat_id INT,
         nom_plat VARCHAR(100) NOT NULL,
@@ -83,39 +87,40 @@ curseur.execute("""
 
 curseur.execute("""
     CREATE TABLE reservations (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         nom_client VARCHAR(100) NOT NULL,
         telephone VARCHAR(20) NOT NULL,
         date_reservation DATE NOT NULL,
         heure TIME NOT NULL,
         personnes INT NOT NULL,
         message VARCHAR(255),
-        statut ENUM('en_attente', 'confirmee', 'annulee') NOT NULL DEFAULT 'en_attente',
-        date_creation DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        INDEX idx_creneau (date_reservation, heure)
+        statut VARCHAR(20) NOT NULL DEFAULT 'en_attente'
+            CHECK (statut IN ('en_attente', 'confirmee', 'annulee')),
+        date_creation TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
     )
 """)
+curseur.execute("CREATE INDEX idx_creneau ON reservations (date_reservation, heure)")
 
 curseur.execute("""
     CREATE TABLE avis (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         nom_client VARCHAR(100) NOT NULL,
         telephone VARCHAR(20) NOT NULL,
         zone VARCHAR(60),
         plat_id INT,
         nom_plat VARCHAR(100) NOT NULL,
-        note_plat TINYINT NOT NULL,
-        note_livraison TINYINT,
+        note_plat SMALLINT NOT NULL,
+        note_livraison SMALLINT,
         commentaire VARCHAR(500) NOT NULL DEFAULT '',
         publie BOOLEAN NOT NULL DEFAULT FALSE,
-        date_avis DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        date_avis TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (plat_id) REFERENCES plats(id) ON DELETE SET NULL
     )
 """)
 
 curseur.execute("""
     CREATE TABLE IF NOT EXISTS utilisateurs (
-        id INT AUTO_INCREMENT PRIMARY KEY,
+        id SERIAL PRIMARY KEY,
         identifiant VARCHAR(50) NOT NULL UNIQUE,
         mot_de_passe VARCHAR(255) NOT NULL
     )

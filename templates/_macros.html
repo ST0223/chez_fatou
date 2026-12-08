@@ -113,7 +113,7 @@
 {# La photo du plat, ou une jolie image de remplacement #}
 {% macro photo(plat, classe="") -%}
 {% if plat.image -%}
-<img class="{{ classe }}" src="{{ url_for('static', filename=plat.image) }}" alt="{{ plat.nom }}" loading="lazy">
+<img class="{{ classe }}" src="{{ plat.image|url_image }}" alt="{{ plat.nom }}" loading="lazy">
 {%- else -%}
 <span class="{{ classe }} sans-photo" role="img" aria-label="{{ plat.nom }}">
   <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="">

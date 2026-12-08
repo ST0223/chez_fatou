@@ -2,16 +2,16 @@ import os
 import re
 import secrets
 import unicodedata
-import uuid
 from urllib.parse import quote
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from functools import wraps
-from flask import Flask, render_template, request, redirect, url_for, flash, abort, session
+from flask import Flask, Response, render_template, request, redirect, url_for, flash, abort, session
 from flask_wtf.csrf import CSRFProtect, CSRFError
 from werkzeug.security import check_password_hash
 from db import connecter
 
-app = Flask(__name__)
+# Les fichiers statiques sont dans public/static : Vercel les sert directement à l'adresse /static/...
+app = Flask(__name__, static_folder="public/static")
 
 app.secret_key = os.getenv("SECRET_KEY")
 if not app.secret_key:
@@ -162,8 +162,8 @@ STATUTS_RESERVATION = {
 
 # Onglets de la page Réservations : nom → (condition SQL, ordre de tri)
 VUES_RESERVATIONS = {
-    "a_venir": ("date_reservation >= CURDATE() AND statut <> 'annulee'", "date_reservation, heure"),
-    "passees": ("date_reservation < CURDATE() AND statut <> 'annulee'", "date_reservation DESC, heure DESC"),
+    "a_venir": ("date_reservation >= CURRENT_DATE AND statut <> 'annulee'", "date_reservation, heure"),
+    "passees": ("date_reservation < CURRENT_DATE AND statut <> 'annulee'", "date_reservation DESC, heure DESC"),
     "annulees": ("statut = 'annulee'", "date_reservation DESC, heure DESC"),
 }
 
@@ -173,7 +173,7 @@ NOMS_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dima
 
 REMISE_MAX = 70                                   # promotion maximale, en %
 NOTE_MIN, NOTE_MAX = 3.0, 5.0                     # les étoiles vont de 3 à 5
-DOSSIER_UPLOADS = os.path.join(app.static_folder, "uploads", "plats")
+PREFIXE_PHOTO = "photo:"                          # image d'un plat rangée dans la base
 # Formats d'image acceptés : extension → premiers octets du fichier (sa « signature »)
 FORMATS_IMAGE = {
     "jpg": [b"\xff\xd8\xff"],
@@ -190,10 +190,9 @@ def date_fr(valeur):
 
 @app.template_filter("heure")
 def format_heure(valeur):
-    # MySQL renvoie les heures sous forme de durée (timedelta), les réglages sous forme de texte "20:00"
-    if isinstance(valeur, timedelta):
-        minutes = int(valeur.total_seconds()) // 60
-        return f"{minutes // 60}h{minutes % 60:02d}"
+    # La base renvoie les heures sous forme d'objet time, les réglages sous forme de texte "20:00"
+    if isinstance(valeur, time):
+        return f"{valeur.hour}h{valeur.minute:02d}"
     heures, minutes = valeur.split(":")
     return f"{int(heures)}h{minutes}"
 
@@ -252,7 +251,7 @@ def lire_plats(recherche=""):
         # On échappe % et _ : pour LIKE, ce sont des jokers
         motif = "%" + recherche.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         curseur.execute(
-            "SELECT * FROM plats WHERE nom LIKE %s OR description LIKE %s ORDER BY nom",
+            "SELECT * FROM plats WHERE nom ILIKE %s OR description ILIKE %s ORDER BY nom",
             (motif, motif),
         )
     else:
@@ -308,11 +307,12 @@ def enregistrer_commande(commande, lignes):
             """
             INSERT INTO commandes (nom_client, telephone, mode, zone, adresse, total, paiement, jeton_facture)
             VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
             """,
             (commande["nom_client"], commande["telephone"], commande["mode"], commande["zone"],
              commande["adresse"], commande["total"], commande["paiement"], secrets.token_hex(16)),
         )
-        id_commande = curseur.lastrowid
+        id_commande = curseur.fetchone()[0]
         # Le prix enregistré est le prix APRÈS promotion : c'est celui que le client paie
         curseur.executemany(
             "INSERT INTO lignes_commande (commande_id, plat_id, nom_plat, prix_unitaire, quantite) VALUES (%s, %s, %s, %s, %s)",
@@ -395,7 +395,7 @@ def lire_commandes(vue, limite=None):
 def compter_commandes():
     connexion = connecter()
     curseur = connexion.cursor()
-    curseur.execute("SELECT SUM(statut <> 'livree'), SUM(statut = 'livree'), COUNT(*) FROM commandes")
+    curseur.execute("SELECT COUNT(*) FILTER (WHERE statut <> 'livree'), COUNT(*) FILTER (WHERE statut = 'livree'), COUNT(*) FROM commandes")
     en_cours, livrees, toutes = (int(n or 0) for n in curseur.fetchone())
     connexion.close()
     return {"en_cours": en_cours, "livrees": livrees, "toutes": toutes}
@@ -417,13 +417,16 @@ def enregistrer_reservation(reservation):
     connexion = connecter()
     try:
         curseur = connexion.cursor()
-        # FOR UPDATE verrouille ce créneau jusqu'au commit : deux clients
+        # Ce verrou bloque ce créneau jusqu'au commit : deux clients
         # qui réservent au même moment ne peuvent pas prendre les mêmes places.
+        curseur.execute(
+            "SELECT pg_advisory_xact_lock(hashtext(%s))",
+            (f"reservation {reservation['date_reservation']} {reservation['heure']}",),
+        )
         curseur.execute(
             """
             SELECT COALESCE(SUM(personnes), 0) FROM reservations
             WHERE date_reservation = %s AND heure = %s AND statut <> 'annulee'
-            FOR UPDATE
             """,
             (reservation["date_reservation"], reservation["heure"]),
         )
@@ -437,11 +440,12 @@ def enregistrer_reservation(reservation):
             """
             INSERT INTO reservations (nom_client, telephone, date_reservation, heure, personnes, message)
             VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id
             """,
             (reservation["nom_client"], reservation["telephone"], reservation["date_reservation"],
              reservation["heure"], reservation["personnes"], reservation["message"]),
         )
-        id_reservation = curseur.lastrowid
+        id_reservation = curseur.fetchone()[0]
         connexion.commit()
         return id_reservation, None
     except Exception:
@@ -471,7 +475,7 @@ def lire_reservations_du_jour():
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
     curseur.execute(
-        "SELECT * FROM reservations WHERE date_reservation = CURDATE() AND statut <> 'annulee' ORDER BY heure"
+        "SELECT * FROM reservations WHERE date_reservation = CURRENT_DATE AND statut <> 'annulee' ORDER BY heure"
     )
     reservations = curseur.fetchall()
     connexion.close()
@@ -481,9 +485,9 @@ def compter_reservations():
     connexion = connecter()
     curseur = connexion.cursor()
     curseur.execute("""
-        SELECT SUM(date_reservation >= CURDATE() AND statut <> 'annulee'),
-               SUM(date_reservation < CURDATE() AND statut <> 'annulee'),
-               SUM(statut = 'annulee')
+        SELECT COUNT(*) FILTER (WHERE date_reservation >= CURRENT_DATE AND statut <> 'annulee'),
+               COUNT(*) FILTER (WHERE date_reservation < CURRENT_DATE AND statut <> 'annulee'),
+               COUNT(*) FILTER (WHERE statut = 'annulee')
         FROM reservations
     """)
     a_venir, passees, annulees = (int(n or 0) for n in curseur.fetchone())
@@ -497,7 +501,7 @@ def lire_remplissage():
     curseur.execute("""
         SELECT date_reservation, heure, SUM(personnes) AS couverts, COUNT(*) AS tables_reservees
         FROM reservations
-        WHERE date_reservation >= CURDATE() AND statut <> 'annulee'
+        WHERE date_reservation >= CURRENT_DATE AND statut <> 'annulee'
         GROUP BY date_reservation, heure
         ORDER BY date_reservation, heure
         LIMIT 10
@@ -523,15 +527,15 @@ def lire_statistiques():
     curseur = connexion.cursor(dictionary=True)
     curseur.execute("""
         SELECT
-          (SELECT COUNT(*) FROM commandes WHERE DATE(date_commande) = CURDATE()) AS commandes_jour,
-          (SELECT COALESCE(SUM(total), 0) FROM commandes WHERE DATE(date_commande) = CURDATE()) AS recette_jour,
+          (SELECT COUNT(*) FROM commandes WHERE DATE(date_commande) = CURRENT_DATE) AS commandes_jour,
+          (SELECT COALESCE(SUM(total), 0) FROM commandes WHERE DATE(date_commande) = CURRENT_DATE) AS recette_jour,
           (SELECT COUNT(*) FROM commandes WHERE statut <> 'livree') AS commandes_a_traiter,
           (SELECT COUNT(*) FROM reservations
-             WHERE date_reservation = CURDATE() AND statut <> 'annulee') AS reservations_jour,
+             WHERE date_reservation = CURRENT_DATE AND statut <> 'annulee') AS reservations_jour,
           (SELECT COALESCE(SUM(personnes), 0) FROM reservations
-             WHERE date_reservation = CURDATE() AND statut <> 'annulee') AS couverts_jour,
+             WHERE date_reservation = CURRENT_DATE AND statut <> 'annulee') AS couverts_jour,
           (SELECT COUNT(*) FROM reservations
-             WHERE statut = 'en_attente' AND date_reservation >= CURDATE()) AS reservations_a_confirmer,
+             WHERE statut = 'en_attente' AND date_reservation >= CURRENT_DATE) AS reservations_a_confirmer,
           (SELECT COUNT(*) FROM commandes
              WHERE mode = 'livraison' AND statut <> 'livree') AS livraisons_en_cours,
           (SELECT COUNT(*) FROM commandes
@@ -688,7 +692,7 @@ def lire_statistiques_avis(seulement_publies=False):
 def compter_avis():
     connexion = connecter()
     curseur = connexion.cursor()
-    curseur.execute("SELECT SUM(publie = FALSE), SUM(publie = TRUE), COUNT(*) FROM avis")
+    curseur.execute("SELECT COUNT(*) FILTER (WHERE NOT publie), COUNT(*) FILTER (WHERE publie), COUNT(*) FROM avis")
     a_moderer, publies, tous = (int(n or 0) for n in curseur.fetchone())
     connexion.close()
     return {"a_moderer": a_moderer, "publies": publies, "tous": tous}
@@ -731,18 +735,45 @@ def enregistrer_image(fichier):
     if extension == "webp" and debut[8:12] != b"WEBP":
         raise ValueError("Ce fichier n'est pas une image valide.")
 
-    # Nom aléatoire : jamais le nom choisi par l'utilisateur
-    nom = f"{uuid.uuid4().hex}.{extension}"
-    os.makedirs(DOSSIER_UPLOADS, exist_ok=True)
-    fichier.save(os.path.join(DOSSIER_UPLOADS, nom))
-    return f"uploads/plats/{nom}"
+    # La photo est rangée dans la base (en ligne, le serveur ne garde pas les fichiers envoyés)
+    type_mime = "image/jpeg" if extension in ("jpg", "jpeg") else f"image/{extension}"
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("INSERT INTO photos (type_mime, donnees) VALUES (%s, %s) RETURNING id",
+                    (type_mime, fichier.stream.read()))
+    id_photo = curseur.fetchone()[0]
+    connexion.commit()
+    connexion.close()
+    return f"{PREFIXE_PHOTO}{id_photo}"
 
 def supprimer_image(chemin):
     # On ne supprime que les photos envoyées depuis le site, jamais celles fournies avec le projet
-    if chemin and chemin.startswith("uploads/plats/"):
-        fichier = os.path.join(app.static_folder, *chemin.split("/"))
-        if os.path.isfile(fichier):
-            os.remove(fichier)
+    if chemin and chemin.startswith(PREFIXE_PHOTO):
+        connexion = connecter()
+        curseur = connexion.cursor()
+        curseur.execute("DELETE FROM photos WHERE id = %s", (int(chemin[len(PREFIXE_PHOTO):]),))
+        connexion.commit()
+        connexion.close()
+
+@app.route("/photos/<int:id_photo>")
+def photo_plat(id_photo):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT type_mime, donnees FROM photos WHERE id = %s", (id_photo,))
+    ligne = curseur.fetchone()
+    connexion.close()
+    if ligne is None:
+        abort(404)
+    # Une photo ne change jamais (une nouvelle photo = un nouveau numéro) : le navigateur peut la garder un an
+    return Response(bytes(ligne[1]), mimetype=ligne[0],
+                    headers={"Cache-Control": "public, max-age=31536000, immutable"})
+
+@app.template_filter("url_image")
+def url_image(chemin):
+    """Adresse d'une image de plat : photo rangée dans la base, ou fichier de public/static."""
+    if chemin.startswith(PREFIXE_PHOTO):
+        return url_for("photo_plat", id_photo=int(chemin[len(PREFIXE_PHOTO):]))
+    return url_for("static", filename=chemin)
 
 # ===== Protection des pages =====
 

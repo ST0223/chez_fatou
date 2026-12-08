@@ -19,7 +19,7 @@ else:
 
     curseur.execute("""
         CREATE TABLE IF NOT EXISTS utilisateurs (
-            id INT AUTO_INCREMENT PRIMARY KEY,
+            id SERIAL PRIMARY KEY,
             identifiant VARCHAR(50) NOT NULL UNIQUE,
             mot_de_passe VARCHAR(255) NOT NULL
         )
@@ -28,7 +28,7 @@ else:
     curseur.execute(
         """
         INSERT INTO utilisateurs (identifiant, mot_de_passe) VALUES (%s, %s)
-        ON DUPLICATE KEY UPDATE mot_de_passe = VALUES(mot_de_passe)
+        ON CONFLICT (identifiant) DO UPDATE SET mot_de_passe = EXCLUDED.mot_de_passe
         """,
         (identifiant, generate_password_hash(mot_de_passe)),
     )

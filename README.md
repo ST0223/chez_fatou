@@ -9,7 +9,7 @@ Site web du restaurant (fictif) **Chez Fatou**, cuisine sénégalaise :
   livraisons (carte de Dakar, 5 livreurs avec zones d'intervention et position connue, attribution des courses),
   avis des clients (notes des plats et des livraisons, modération), gestion des plats (photo, note, promotion).
 
-Réalisé avec **Python**, **Flask**, **MySQL**, HTML / CSS et un peu de JavaScript.
+Réalisé avec **Python**, **Flask**, **PostgreSQL** (Neon), HTML / CSS et un peu de JavaScript.
 
 ## Installation
 
@@ -26,47 +26,53 @@ Réalisé avec **Python**, **Flask**, **MySQL**, HTML / CSS et un peu de JavaScr
    python -m pip install -r requirements.txt
    ```
 
-3. Créer un fichier `.env` à la racine du projet avec vos identifiants MySQL :
+3. Créer la base de données gratuite sur **Neon** (https://neon.tech) : *New Project*, région *Frankfurt*,
+   puis bouton **Connect** → copier la *connection string* (elle commence par `postgresql://`).
+
+4. Créer un fichier `.env` à la racine du projet :
 
    ```
-   DB_HOST=localhost
-   DB_PORT=3306
-   DB_USER=root
-   DB_PASSWORD=votre_mot_de_passe
-   DB_NAME=restaurant
+   DATABASE_URL=postgresql://utilisateur:mot_de_passe@ep-xxxx.eu-central-1.aws.neon.tech/neondb?sslmode=require
    SECRET_KEY=une_longue_chaine_aleatoire
    FLASK_DEBUG=1
    ```
 
    Pour générer une clé secrète : `python -c "import secrets; print(secrets.token_hex(32))"`
 
-   ⚠️ En ligne : **ne pas** mettre `FLASK_DEBUG=1`, et ajouter `COOKIE_SECURE=1` (site en HTTPS).
-
-4. Créer la base de données et la remplir avec les plats :
+5. Créer les tables et les remplir avec les plats et les livreurs (⚠️ remet tout à zéro, sauf le compte de gestion) :
 
    ```powershell
    python init_db.py
    ```
 
-5. Créer le compte de gestion (identifiant + mot de passe) :
+6. Créer le compte de gestion (identifiant + mot de passe) :
 
    ```powershell
    python creer_admin.py
    ```
 
-6. Photos des plats : placer les images dans `static/images/plats/`
-   (`thieboudienne.jpg`, `yassa-poulet.jpg`, `mafe.jpg`, `thiou-boulettes.jpg`),
-   ou les envoyer depuis l'espace de gestion. Elles ne sont pas fournies dans le dépôt.
+7. Photos des plats : les envoyer depuis l'espace de gestion (elles sont rangées dans la base Neon),
+   ou, pour les plats de départ, placer les images dans `public/static/images/plats/`
+   (`thieboudienne.jpg`, `yassa-poulet.jpg`, `mafe.jpg`, `thiou-boulettes.jpg`). Elles ne sont pas fournies dans le dépôt.
 
-**Mise à jour d'une base existante**, sans rien effacer (depuis le dossier du projet, dans l'ordre, une seule fois chacun) :
+## Mise en ligne sur Vercel
 
-```powershell
-python -m migrations.migrer_v2  # plats : description, photo, note, promotion
-python -m migrations.migrer_v3  # livreurs, zone et livreur des commandes, avis
-python -m migrations.migrer_v4  # jeton secret des factures
-python -m migrations.migrer_v5  # mode de paiement (espèces, Orange Money, Wave) et paiement reçu
-python -m migrations.migrer_v6  # en livraison, le mode de paiement est noté par le livreur (« à déterminer »)
-```
+1. Sur https://vercel.com : *Add New… → Project*, importer le dépôt GitHub `chez_fatou`.
+   Vercel reconnaît Flask tout seul (fichier `app.py`) : aucun réglage de build à changer.
+2. Avant de cliquer sur *Deploy*, ouvrir **Environment Variables** et ajouter :
+
+   | Nom | Valeur |
+   |---|---|
+   | `DATABASE_URL` | la connection string de Neon |
+   | `SECRET_KEY` | une longue chaîne aléatoire (pas celle de votre `.env` local) |
+   | `COOKIE_SECURE` | `1` |
+
+   ⚠️ **Ne pas** mettre `FLASK_DEBUG` en ligne.
+3. *Deploy*. Les tables et le compte de gestion se créent depuis votre ordinateur (étapes 5 et 6 ci-dessus),
+   avec le `DATABASE_URL` de Neon dans `.env`.
+
+Bon à savoir : sur Vercel, le serveur ne garde aucun fichier envoyé. C'est pour cela que les photos de plats
+sont rangées dans la base, et que les fichiers fixes (CSS, JS, logo) sont dans `public/static/`.
 
 ## Lancement
 
@@ -82,14 +88,13 @@ python app.py
 | Fichier | Rôle |
 |---|---|
 | `app.py` | les pages du site (routes Flask) et les réglages du restaurant (`RESTAURANT`, horaires, créneaux) |
-| `db.py` | la connexion à MySQL |
-| `init_db.py` | création de la base et des plats de départ (⚠️ remet tout à zéro) |
-| `migrations/` (`migrer_v2.py` à `migrer_v6.py`) | mises à jour d'une base existante, sans perte |
+| `db.py` | la connexion à PostgreSQL (Neon), avec le pilote pg8000 |
+| `init_db.py` | création des tables et des plats de départ (⚠️ remet tout à zéro) |
 | `donnees_depart.py` | les 5 livreurs de départ |
 | `creer_admin.py` | création du compte de gestion |
 | `templates/` | les pages clients ; `templates/admin/` les pages de gestion ; `_macros.html` les morceaux réutilisables |
-| `static/style.css`, `static/admin.css` | l'apparence (couleurs dans `:root`) |
-| `static/site.js` | animations, recherche instantanée, total de commande en direct |
-| `static/images/logo.svg` | le logo |
+| `public/static/style.css`, `public/static/admin.css` | l'apparence (couleurs dans `:root`) |
+| `public/static/site.js` | animations, recherche instantanée, total de commande en direct |
+| `public/static/images/logo.svg` | le logo |
 | `docs/` | le guide Word du projet |
 | `inspiration/` | images d'inspiration (non publiées sur GitHub) |

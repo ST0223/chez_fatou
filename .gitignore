@@ -9,10 +9,10 @@ __pycache__/
 *.pyc
 
 # Photos envoyées depuis l'espace de gestion
-static/uploads/
+public/static/uploads/
 
 # Photos de plats trouvées sur Internet : pas les nôtres, on ne les republie pas
-static/images/plats/
+public/static/images/plats/
 
 # Images d'inspiration et fichiers temporaires de Word
 *.jfif
