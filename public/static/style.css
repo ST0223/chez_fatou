@@ -224,6 +224,8 @@ em { font-style: italic; color: var(--or-fonce); }
     animation: flottement 7s ease-in-out infinite;
 }
 .hero-assiette img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; border: 6px solid var(--creme); }
+/* Pas encore de photo : le logo, sur fond sable */
+.hero-assiette img.hero-sans-photo { object-fit: contain; padding: 20%; background: var(--sable); }
 
 .bulle {
     position: absolute; display: flex; align-items: center; gap: 0.7rem;
@@ -374,6 +376,11 @@ em { font-style: italic; color: var(--or-fonce); }
     position: relative; width: 100%; aspect-ratio: 4 / 3.4; object-fit: cover;
     border-radius: var(--rayon); box-shadow: var(--ombre-forte);
 }
+.cadre-photo .sans-photo {
+    position: relative; width: 100%; aspect-ratio: 4 / 3.4;
+    border-radius: var(--rayon); box-shadow: var(--ombre-forte);
+}
+.cadre-photo .sans-photo img { width: 38%; aspect-ratio: auto; object-fit: contain; border-radius: 0; box-shadow: none; }
 
 .chiffres-cles { display: flex; gap: 2rem; list-style: none; padding: 0; margin: 1.6rem 0 2rem; }
 .chiffres-cles strong { display: block; font: 700 1.6rem var(--police); color: var(--nuit); }

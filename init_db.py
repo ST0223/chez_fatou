@@ -131,16 +131,16 @@ curseur.executemany(
     [
         ("Thiéboudienne", 2500,
          "Le plat national : riz rouge parfumé, poisson farci au persil, légumes fondants et sauce tomate.",
-         "images/plats/thieboudienne.jpg", 4.9, 0),
+         None, 4.9, 0),
         ("Yassa poulet", 2000,
          "Poulet mariné au citron et à la moutarde, confit d'oignons, olives et piment doux.",
-         "images/plats/yassa-poulet.jpg", 4.7, 10),
+         None, 4.7, 10),
         ("Mafé", 2000,
          "Viande mijotée dans une sauce onctueuse à la pâte d'arachide, servie avec du riz blanc.",
-         "images/plats/mafe.jpg", 4.6, 0),
+         None, 4.6, 0),
         ("Thiou boulettes", 1500,
          "Boulettes de poisson dans une sauce tomate aux légumes, servies avec du riz.",
-         "images/plats/thiou-boulettes.jpg", 4.4, 20),
+         None, 4.4, 20),
     ],
 )
 

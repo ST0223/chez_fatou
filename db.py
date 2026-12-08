@@ -46,6 +46,7 @@ class Connexion:
 
     def __init__(self, connexion):
         self._connexion = connexion
+        self.partagee = False      # True : une seule connexion pour toute la page (voir connecter)
 
     def cursor(self, dictionary=False):
         curseur = self._connexion.cursor()
@@ -58,10 +59,42 @@ class Connexion:
         self._connexion.rollback()
 
     def close(self):
-        self._connexion.close()
+        # Connexion partagée : on ne la ferme qu'à la fin de la page (fermer_connexion_partagee)
+        if not self.partagee:
+            self._connexion.close()
+
+    def fermer_vraiment(self):
+        try:
+            self._connexion.rollback()   # annule ce qui n'a pas été validé (lectures seules, erreur...)
+        finally:
+            self._connexion.close()
 
 
 def connecter():
+    """Pendant une page du site, renvoie toujours la même connexion : ouvrir une connexion chiffrée
+    coûte plusieurs allers-retours avec Neon, alors qu'une page fait souvent 5 ou 6 requêtes.
+    Hors du site (init_db.py, creer_admin.py), renvoie une nouvelle connexion à chaque appel."""
+    try:
+        from flask import g, has_app_context
+    except ImportError:
+        has_app_context = lambda: False
+    if not has_app_context():
+        return ouvrir_connexion()
+    if "connexion_bd" not in g:
+        g.connexion_bd = ouvrir_connexion()
+        g.connexion_bd.partagee = True
+    return g.connexion_bd
+
+
+def fermer_connexion_partagee(_erreur=None):
+    """Appelée par Flask à la fin de chaque page."""
+    from flask import g
+    connexion = g.pop("connexion_bd", None)
+    if connexion is not None:
+        connexion.fermer_vraiment()
+
+
+def ouvrir_connexion():
     adresse = os.getenv("DATABASE_URL")
     if not adresse:
         raise RuntimeError("DATABASE_URL est absente (fichier .env ou réglages Vercel).")

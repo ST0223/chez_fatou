@@ -27,8 +27,12 @@
 
         <div class="hero-visuel entree" style="--delai: .2s">
             <div class="hero-assiette">
-                <img src="{{ url_for('static', filename='images/plats/thieboudienne.jpg') }}"
+                {% if plat_vedette %}
+                <img src="{{ plat_vedette.image|url_image }}"
                      alt="Un plat de thiéboudienne : riz rouge, poisson, légumes et crevettes" width="460" height="460">
+                {% else %}
+                <img class="hero-sans-photo" src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="460" height="460">
+                {% endif %}
             </div>
             <div class="bulle bulle-haut">
                 {{ etoiles(4.9, avec_chiffre=False) }}
@@ -88,7 +92,13 @@
 <section class="section section-sable">
     <div class="conteneur deux-colonnes">
         <div class="cadre-photo apparition">
-            <img src="{{ url_for('static', filename='images/plats/mafe.jpg') }}" alt="Un mafé servi sur du riz blanc" loading="lazy">
+            {% if plat_histoire %}
+            <img src="{{ plat_histoire.image|url_image }}" alt="Un mafé servi sur du riz blanc" loading="lazy">
+            {% else %}
+            <span class="sans-photo" role="img" aria-label="Un mafé servi sur du riz blanc">
+              <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="">
+            </span>
+            {% endif %}
         </div>
         <div class="apparition" style="--delai: .15s">
             <p class="surtitre">Depuis 2012</p>

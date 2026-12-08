@@ -8,10 +8,12 @@ from functools import wraps
 from flask import Flask, Response, render_template, request, redirect, url_for, flash, abort, session
 from flask_wtf.csrf import CSRFProtect, CSRFError
 from werkzeug.security import check_password_hash
-from db import connecter
+from db import connecter, fermer_connexion_partagee
 
 # Les fichiers statiques sont dans public/static : Vercel les sert directement à l'adresse /static/...
 app = Flask(__name__, static_folder="public/static")
+# Une seule connexion à la base par page, fermée à la fin de la page
+app.teardown_appcontext(fermer_connexion_partagee)
 
 app.secret_key = os.getenv("SECRET_KEY")
 if not app.secret_key:
@@ -1015,7 +1017,9 @@ def accueil():
     plats = lire_plats()
     signatures = sorted(plats, key=lambda plat: plat["note"], reverse=True)[:4]
     promotions = [plat for plat in plats if plat["remise"] > 0]
-    return render_template("accueil.html", signatures=signatures, promotions=promotions)
+    photos_par_nom = {plat["nom"]: plat for plat in plats if plat["image"]}
+    return render_template("accueil.html", signatures=signatures, promotions=promotions,
+                           plat_vedette=photos_par_nom.get("Thiéboudienne"), plat_histoire=photos_par_nom.get("Mafé"))
 
 @app.route("/menu")
 def menu():
