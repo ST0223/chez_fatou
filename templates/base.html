@@ -28,7 +28,6 @@
             <nav class="nav-principale" id="nav-principale" aria-label="Navigation principale">
                 <a href="{{ url_for('accueil') }}" {% if page == 'accueil' %}aria-current="page"{% endif %}>Accueil</a>
                 <a href="{{ url_for('menu') }}" {% if page == 'menu' %}aria-current="page"{% endif %}>Menu</a>
-                <a href="{{ url_for('histoire') }}" {% if page == 'histoire' %}aria-current="page"{% endif %}>Notre histoire</a>
                 <a href="{{ url_for('avis') }}" {% if page == 'avis' %}aria-current="page"{% endif %}>Avis</a>
                 <a class="bouton bouton-petit nav-reserver" href="{{ url_for('reserver') }}">Réserver une table</a>
             </nav>

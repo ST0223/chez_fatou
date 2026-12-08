@@ -16,9 +16,9 @@ def test_page_inconnue_donne_404(client):
     assert client.get("/page-qui-n-existe-pas").status_code == 404
 
 
-def test_navigation_sans_onglets_commander_ni_contact(client):
+def test_navigation_sans_onglets_commander_contact_histoire(client):
     nav = client.get("/menu").get_data(as_text=True).split('id="nav-principale"')[1].split("</nav>")[0]
-    assert ">Commander<" not in nav and ">Contact<" not in nav
+    assert ">Commander<" not in nav and ">Contact<" not in nav and ">Notre histoire<" not in nav
     assert ">Menu<" in nav and ">Avis<" in nav
 
 
@@ -91,3 +91,9 @@ def test_avis_robot_ignore(client):
     client.post("/avis", data={"nom_client": "Robot", "telephone": "770000000", "plat": "1", "note_plat": "5",
                                "site_web": "http://spam.example"})
     assert requete("SELECT COUNT(*) AS n FROM avis")[0]["n"] == 0
+
+
+def test_histoire_accessible_depuis_l_accueil(client):
+    accueil = client.get("/").get_data(as_text=True)
+    assert '<p class="surtitre">Notre histoire</p>' in accueil
+    assert 'href="/notre-histoire"' in accueil
