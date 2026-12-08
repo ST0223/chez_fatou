@@ -156,3 +156,13 @@
   <a class="rond rond-telephone" href="tel:{{ restaurant.telephone_lien }}" aria-label="Appeler le {{ restaurant.telephone }}">{{ icone("telephone", 18) }}</a>
 </div>
 {%- endmacro %}
+
+{# Les horaires : jours à gauche, services empilés juste à côté (pas étirés sur toute la largeur) #}
+{% macro liste_horaires(restaurant, classe="") -%}
+<dl class="liste-horaires {{ classe }}">
+    {% for jours, services in restaurant.horaires %}
+        <dt>{{ jours }}</dt>
+        <dd>{% for service in services %}<span>{{ service }}</span>{% else %}<span class="ferme">Fermé</span>{% endfor %}</dd>
+    {% endfor %}
+</dl>
+{%- endmacro %}

@@ -47,10 +47,10 @@ RESTAURANT = {
     "whatsapp": "221770000000",                       # numéro au format international, sans + ni espaces
     "facebook": "https://www.facebook.com/",
     "tiktok": "https://www.tiktok.com/",
+    # Une ligne par groupe de jours, avec ses services (midi, soir...) ; liste vide = fermé
     "horaires": [
-        ("Mardi – Dimanche", "12h00 – 15h00"),
-        ("Mardi – Dimanche", "19h00 – 23h00"),
-        ("Lundi", "Fermé"),
+        ("Mardi – Dimanche", ["12h00 – 15h00", "19h00 – 23h00"]),
+        ("Lundi", []),
     ],
     # Numéros marchands où les clients envoient leur paiement (À REMPLACER par les vrais)
     "numero_orange_money": "+221 77 000 00 00",

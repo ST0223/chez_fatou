@@ -1,4 +1,4 @@
-{% from "_macros.html" import icone, liens_contact %}
+{% from "_macros.html" import icone, liens_contact, liste_horaires %}
 <!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -67,24 +67,24 @@
 
             <div>
                 <h2>Horaires</h2>
-                <ul class="liste-horaires">
-                    {% for jours, heures in restaurant.horaires %}
-                        <li><span>{{ jours }}</span><span>{{ heures }}</span></li>
-                    {% endfor %}
-                </ul>
+                {{ liste_horaires(restaurant) }}
             </div>
 
             <div>
                 <h2>Suivez-nous</h2>
                 {{ liens_contact(restaurant) }}
+            </div>
+        </div>
+        <div class="pied-bas">
+            <div class="conteneur pied-bas-interieur">
+                <p class="pied-copyright">© {{ annee }} {{ restaurant.nom }} · Cuisine sénégalaise faite maison</p>
                 <nav class="pied-liens" aria-label="Liens du pied de page">
                     <a href="{{ url_for('menu') }}">Menu</a>
-                    <a href="{{ url_for('commander') }}">Commander</a>
+                    <a href="{{ url_for('avis') }}">Avis</a>
                     <a href="{{ url_for('reserver') }}">Réserver</a>
                 </nav>
             </div>
         </div>
-        <p class="pied-copyright">© {{ annee }} {{ restaurant.nom }} · Cuisine sénégalaise faite maison</p>
     </footer>
 
     <a class="whatsapp-flottant" href="https://wa.me/{{ restaurant.whatsapp }}" target="_blank" rel="noopener"

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icone, etoiles, prix, photo, carte_plat, liens_contact %}
+{% from "_macros.html" import icone, etoiles, prix, photo, carte_plat, liens_contact, liste_horaires %}
 
 {% block contenu %}
 
@@ -188,11 +188,7 @@
             <div class="carte-info apparition" style="--delai: .1s">
                 <span class="carte-info-icone">{{ icone("horloge", 22) }}</span>
                 <h3>Horaires</h3>
-                <ul class="liste-horaires">
-                    {% for jours, heures in restaurant.horaires %}
-                        <li><span>{{ jours }}</span><span>{{ heures }}</span></li>
-                    {% endfor %}
-                </ul>
+                {{ liste_horaires(restaurant, "liste-horaires-centre") }}
             </div>
             <div class="carte-info apparition" style="--delai: .2s">
                 <span class="carte-info-icone">{{ icone("telephone", 20) }}</span>

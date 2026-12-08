@@ -455,9 +455,16 @@ em { font-style: italic; color: var(--or-fonce); }
 .carte-info p { color: var(--doux); }
 .carte-info a { color: var(--nuit); font-weight: 600; text-decoration: none; }
 
-.liste-horaires { list-style: none; padding: 0; margin: 0; font-size: 0.93rem; }
-.liste-horaires li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.3rem 0; }
-.liste-horaires li span:first-child { color: var(--doux); }
+/* Horaires : deux colonnes serrées (jours | services), alignées d'une ligne à l'autre */
+.liste-horaires {
+    display: grid; grid-template-columns: auto auto; justify-content: start;
+    column-gap: 1.2rem; row-gap: 0.7rem; margin: 0; font-size: 0.93rem; text-align: left;
+}
+.liste-horaires dt { color: var(--doux); white-space: nowrap; }
+.liste-horaires dd { margin: 0; display: flex; flex-direction: column; gap: 0.15rem; font-weight: 500; }
+.liste-horaires span { white-space: nowrap; }
+.liste-horaires .ferme { font-style: italic; font-weight: 400; color: var(--doux); }
+.liste-horaires-centre { justify-content: center; }
 
 .liens-contact { display: flex; gap: 0.6rem; flex-wrap: wrap; }
 .liens-contact-centre { justify-content: center; }
@@ -602,20 +609,25 @@ em { font-style: italic; color: var(--or-fonce); }
 
 /* ===== Pied de page ===== */
 .pied { background: var(--nuit); color: rgba(255, 255, 255, 0.75); padding: 4rem 0 0; font-size: 0.93rem; }
-.pied-grille { display: grid; grid-template-columns: 1.1fr 1fr 1.35fr 1fr; gap: 2.5rem; }
+.pied-grille { display: grid; grid-template-columns: 1.1fr 1fr 1.15fr 0.95fr; gap: 2.5rem; }
 .pied h2 { font: 600 0.8rem var(--police); letter-spacing: 0.14em; text-transform: uppercase; color: var(--or-clair); margin-bottom: 1rem; }
 .pied p { display: flex; gap: 0.5rem; align-items: flex-start; }
 .pied a { color: var(--blanc); text-decoration: none; }
-.pied .liste-horaires li span:first-child { color: rgba(255, 255, 255, 0.6); }
+.pied .liste-horaires dt, .pied .liste-horaires .ferme { color: rgba(255, 255, 255, 0.6); }
+.pied .liste-horaires dd { color: var(--blanc); }
 .pied-nom { font: 700 1.4rem var(--police-titre); color: var(--blanc); margin: 0.8rem 0 0.2rem; }
 .pied-slogan { font: italic 1rem var(--police-titre); color: var(--or-clair); }
-.pied-liens { display: flex; gap: 1.2rem; margin-top: 1.2rem; }
+.pied-liens { display: flex; gap: 1.4rem; }
 .pied-liens a { color: rgba(255, 255, 255, 0.75); }
 .pied-liens a:hover { color: var(--or-clair); }
-.pied-copyright {
-    text-align: center; margin: 3rem 0 0; padding: 1.4rem 1rem;
-    border-top: 1px solid rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.5); font-size: 0.85rem;
+/* Barre du bas : copyright à gauche, liens à droite (empilés et centrés sur téléphone) */
+.pied-bas { margin-top: 3rem; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+.pied-bas-interieur {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 0.8rem 2rem; padding-block: 1.4rem;
 }
+.pied .pied-copyright { display: block; margin: 0; color: rgba(255, 255, 255, 0.5); font-size: 0.85rem; }
+@media (max-width: 640px) { .pied-bas-interieur { flex-direction: column; text-align: center; } }
 
 /* Bouton WhatsApp flottant */
 .whatsapp-flottant {
@@ -832,4 +844,3 @@ em { font-style: italic; color: var(--or-fonce); }
 .encart-a_determiner { background: var(--sable); }
 
 /* Horaires : « Mardi – Dimanche » et « 12h00 – 15h00 » ne se coupent jamais en deux lignes */
-.liste-horaires li span { white-space: nowrap; }
