@@ -3,7 +3,16 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    {# Application installable (Android et iPhone) #}
+    <meta name="theme-color" content="#fbf7f0">
+    <link rel="manifest" href="/manifest.webmanifest">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/apple-touch-icon.png') }}">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Chez Fatou">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="format-detection" content="telephone=no">
     <title>{% block titre %}{{ restaurant.nom }} · {{ restaurant.slogan }}{% endblock %}</title>
     <meta name="description" content="{{ restaurant.nom }}, cuisine sénégalaise à Dakar : thiéboudienne, yassa, mafé. Commande en ligne et réservation.">
     <link rel="icon" href="{{ url_for('static', filename='images/logo.svg') }}" type="image/svg+xml">
@@ -11,6 +20,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,600;0,700;1,500&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='mobile.css') }}">
     {# Signale que JavaScript est actif : les animations d'apparition ne s'activent qu'à cette condition #}
     <script>document.documentElement.classList.add("js");</script>
 </head>
@@ -31,6 +41,9 @@
                 <a href="{{ url_for('avis') }}" {% if page == 'avis' %}aria-current="page"{% endif %}>Avis</a>
                 <a class="bouton bouton-petit nav-reserver" href="{{ url_for('reserver') }}">Réserver une table</a>
             </nav>
+
+            {# Téléphone : la navigation passe dans la barre d'onglets du bas ; ici, un bouton pour appeler #}
+            <a class="entete-appel" href="tel:{{ restaurant.telephone_lien }}" aria-label="Appeler le restaurant">{{ icone("telephone", 20) }}</a>
 
             <button class="bouton-menu" type="button" aria-label="Ouvrir le menu" aria-expanded="false" aria-controls="nav-principale">
                 <span class="icone-ouvrir">{{ icone("menu", 24) }}</span>
@@ -84,6 +97,31 @@
 
     <a class="whatsapp-flottant" href="https://wa.me/{{ restaurant.whatsapp }}" target="_blank" rel="noopener"
        aria-label="Nous écrire sur WhatsApp">{{ icone("whatsapp", 28) }}</a>
+
+    {# ===== Téléphone : barre d'onglets en bas, comme une application ===== #}
+    {% if page != 'commander' %}
+    <nav class="barre-onglets" aria-label="Navigation de l'application">
+        <a href="{{ url_for('accueil') }}" {% if page == 'accueil' %}aria-current="page"{% endif %}>{{ icone("maison", 22) }}<span>Accueil</span></a>
+        <a href="{{ url_for('menu') }}" {% if page == 'menu' %}aria-current="page"{% endif %}>{{ icone("plat", 22) }}<span>Menu</span></a>
+        <a class="onglet-central" href="{{ url_for('reserver') }}" {% if page == 'reserver' %}aria-current="page"{% endif %}>
+            <span class="onglet-central-rond">{{ icone("calendrier", 22) }}</span><span>Réserver</span>
+        </a>
+        <a href="{{ url_for('avis') }}" {% if page == 'avis' %}aria-current="page"{% endif %}>{{ icone("etoile", 22) }}<span>Avis</span></a>
+        <a href="https://wa.me/{{ restaurant.whatsapp }}" target="_blank" rel="noopener">{{ icone("whatsapp", 22) }}<span>WhatsApp</span></a>
+    </nav>
+    {% endif %}
+
+    {# Proposition d'installer l'application (téléphone, une seule fois, jamais si déjà installée) #}
+    <div class="installer-app" data-installer hidden>
+        <img src="{{ url_for('static', filename='icons/icon-192.png') }}" alt="" width="48" height="48">
+        <div class="installer-texte">
+            <strong>L'app Chez Fatou</strong>
+            <span data-installer-android>Commandez en un geste depuis votre écran d'accueil.</span>
+            <span data-installer-ios hidden>Touchez {{ icone("partager", 16) }} puis <strong>« Sur l'écran d'accueil »</strong>.</span>
+        </div>
+        <button type="button" class="bouton bouton-mini" data-installer-bouton>{{ icone("installer", 16) }} Installer</button>
+        <button type="button" class="installer-fermer" data-installer-fermer aria-label="Plus tard">{{ icone("fermer", 18) }}</button>
+    </div>
 
     <script src="{{ url_for('static', filename='site.js') }}" defer></script>
 </body>

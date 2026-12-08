@@ -1,0 +1,152 @@
+/* =====================================================================
+   Chez Fatou · version téléphone (Android et iPhone)
+   Chargée après style.css. Sur grand écran, seuls les réglages du haut s'appliquent.
+   ===================================================================== */
+
+html { -webkit-text-size-adjust: 100%; }
+* { -webkit-tap-highlight-color: transparent; }
+
+/* Éléments propres au téléphone : cachés sur ordinateur */
+.barre-onglets, .barre-validation, .entete-appel { display: none; }
+.installer-app[hidden] { display: none; }
+
+.page-hors-ligne img { margin: 0 auto 1.2rem; display: block; }
+
+@media (max-width: 860px) {
+    :root { --onglets: 66px; --marge: 20px; }
+
+    body { padding-bottom: calc(var(--onglets) + env(safe-area-inset-bottom)); }
+    body:has(.barre-validation) { padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+
+    /* ----- En-tête : compact, sous l'encoche de l'iPhone ----- */
+    .entete { padding-top: env(safe-area-inset-top); }
+    .entete-interieur, .entete.defile .entete-interieur { padding: 0.55rem 0; }
+    .marque img { width: 38px; height: 38px; }
+    .marque span { font-size: 1.22rem; }
+    .bouton-menu, .nav-principale { display: none !important; }
+    .entete-appel {
+        display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
+        background: var(--sable); color: var(--nuit); text-decoration: none;
+    }
+    .entete-appel:active { transform: scale(0.92); }
+    .whatsapp-flottant { display: none; }
+
+    /* ----- Barre d'onglets du bas ----- */
+    .barre-onglets {
+        display: grid; grid-template-columns: repeat(5, 1fr); align-items: end;
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+        padding: 6px 4px calc(6px + env(safe-area-inset-bottom));
+        background: rgba(255, 255, 255, 0.94);
+        -webkit-backdrop-filter: blur(18px) saturate(1.6); backdrop-filter: blur(18px) saturate(1.6);
+        border-top: 1px solid var(--ligne);
+        box-shadow: 0 -8px 26px rgba(20, 33, 61, 0.07);
+    }
+    .barre-onglets a {
+        position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px;
+        padding: 6px 0 3px; min-height: 48px;
+        font: 600 0.68rem var(--police); letter-spacing: 0.01em;
+        color: var(--doux); text-decoration: none;
+        transition: color 0.25s, transform 0.2s;
+    }
+    .barre-onglets a:active { transform: scale(0.92); }
+    .barre-onglets a[aria-current="page"] { color: var(--nuit); }
+    .barre-onglets a[aria-current="page"] .icone { color: var(--or-fonce); stroke-width: 2.2; }
+    .barre-onglets a:not(.onglet-central)[aria-current="page"]::before {
+        content: ""; position: absolute; top: -7px; width: 22px; height: 3px; border-radius: 0 0 3px 3px; background: var(--or);
+    }
+    .onglet-central-rond {
+        display: grid; place-items: center; width: 52px; height: 52px; margin-top: -26px; border-radius: 50%;
+        background: linear-gradient(145deg, var(--or-clair), var(--or) 55%, var(--or-fonce));
+        color: var(--nuit); border: 4px solid var(--creme);
+        box-shadow: 0 8px 18px rgba(200, 150, 62, 0.45);
+    }
+    .barre-onglets .onglet-central[aria-current="page"] .icone { color: var(--nuit); }
+
+    /* ----- Rythme général : sections plus serrées, boutons au pouce ----- */
+    .section { padding: 3rem 0; }
+    .section-titre { margin-bottom: 1.8rem; }
+    .bouton { min-height: 46px; }
+    .bouton:active { transform: scale(0.97); }
+    .bandeau-page { padding: 2rem 0 1.6rem; }
+
+    /* Champs : 16 px minimum, sinon l'iPhone zoome dans la page à chaque saisie */
+    .champ input, .champ select, .champ textarea, .recherche input { font-size: 16px; }
+    .champ input, .champ select { min-height: 50px; }
+
+    /* ----- Accueil : titre d'abord, photo ensuite ----- */
+    .hero { padding: 1.6rem 0 2.6rem; }
+    .hero h1 { font-size: clamp(2.15rem, 9.5vw, 2.7rem); }
+    .hero-intro { font-size: 1.02rem; }
+    .hero-actions { margin: 1.4rem 0; }
+    .hero-actions .bouton { flex: 1 1 100%; }
+    .hero-visuel { order: 0 !important; max-width: 290px; margin: 1.4rem auto 0; }
+
+    /* Plats signatures et avis : défilement horizontal au doigt, comme dans une app */
+    .grille-plats:not(.grille-plats-menu), .grille-avis-accueil {
+        display: flex; flex-wrap: nowrap; justify-content: flex-start; gap: 14px;
+        overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x mandatory;
+        margin: 0 calc(-1 * var(--marge)) 1.6rem; padding: 6px var(--marge) 18px;
+        scroll-padding-inline: var(--marge); scrollbar-width: none;
+    }
+    .grille-plats:not(.grille-plats-menu)::-webkit-scrollbar, .grille-avis-accueil::-webkit-scrollbar { display: none; }
+    .grille-plats:not(.grille-plats-menu) > .carte-plat { flex: 0 0 76%; scroll-snap-align: start; }
+    .grille-avis-accueil .carte-avis { flex: 0 0 84%; max-width: none; scroll-snap-align: start; }
+
+    /* ----- Pied de page : plus compact ----- */
+    .pied { padding-top: 2.6rem; }
+    .pied-grille { gap: 1.8rem; }
+    .pied-bas { margin-top: 2rem; }
+    html.app-installee .pied { display: none; }      /* dans l'app installée, les onglets suffisent */
+
+    /* ----- Commander : total et bouton toujours sous le pouce ----- */
+    .recapitulatif .bouton-large, .recapitulatif .recap-note { display: none; }
+    .barre-validation {
+        display: flex; align-items: center; justify-content: space-between; gap: 14px;
+        position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+        padding: 12px var(--marge) calc(12px + env(safe-area-inset-bottom));
+        background: var(--nuit); color: var(--blanc);
+        border-radius: 22px 22px 0 0; box-shadow: 0 -12px 30px rgba(20, 33, 61, 0.25);
+    }
+    .barre-validation-total span { display: block; font-size: 0.78rem; color: rgba(255, 255, 255, 0.7); }
+    .barre-validation-total strong { font-size: 1.25rem; color: var(--blanc); white-space: nowrap; }
+    .barre-validation .bouton { padding-inline: 1.5rem; }
+    .compteur-bouton { width: 40px; height: 40px; }
+
+    /* ----- Proposition d'installer l'application ----- */
+    .installer-app {
+        display: flex; align-items: center; gap: 12px;
+        position: fixed; left: 12px; right: 12px; z-index: 70;
+        bottom: calc(var(--onglets) + env(safe-area-inset-bottom) + 12px);
+        padding: 12px 12px 12px 14px;
+        background: var(--blanc); border-radius: 18px; box-shadow: 0 16px 40px rgba(20, 33, 61, 0.22);
+        animation: installer-entree 0.5s var(--douceur) both;
+    }
+    .installer-app img { border-radius: 12px; flex: none; }
+    .installer-texte { flex: 1; font-size: 0.8rem; color: var(--doux); line-height: 1.35; }
+    .installer-texte strong:first-child { display: block; font-size: 0.92rem; color: var(--nuit); }
+    .installer-texte .icone { vertical-align: -3px; color: #0a84ff; }
+    .installer-fermer { background: none; border: 0; padding: 6px; color: var(--doux); cursor: pointer; align-self: flex-start; }
+    @keyframes installer-entree { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+}
+
+/* ----- Petits écrans : la carte du menu en liste (photo à gauche), comme une app de livraison ----- */
+@media (max-width: 600px) {
+    .grille-plats-menu { gap: 12px; }
+    .grille-plats-menu .carte-plat { display: grid; grid-template-columns: 112px 1fr; border-radius: 16px; }
+    .grille-plats-menu .carte-plat:hover { transform: none; }
+    .grille-plats-menu .carte-plat-photo { aspect-ratio: auto; height: 100%; min-height: 140px; }
+    .grille-plats-menu .pastille-promo { top: 8px; left: 8px; font-size: 0.7rem; padding: 0.2rem 0.45rem; }
+    .grille-plats-menu .carte-plat-corps { padding: 12px 14px 12px; }
+    .grille-plats-menu .carte-plat-tete { margin-bottom: 0.25rem; }
+    .grille-plats-menu .carte-plat h3 { font-size: 1.05rem; }
+    .grille-plats-menu .carte-plat p {
+        font-size: 0.82rem; margin: 0 0 0.6rem;
+        display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .grille-plats-menu .carte-plat-pied { gap: 8px; flex-wrap: wrap; }
+    .grille-plats-menu .carte-plat-pied .bouton { min-height: 38px; padding: 0.4rem 0.85rem; font-size: 0.8rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .installer-app { animation: none; }
+}

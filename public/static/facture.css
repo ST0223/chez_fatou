@@ -48,7 +48,8 @@
 .facture-lignes td { padding: 0.7rem 0.8rem; border-bottom: 1px solid var(--ligne); }
 .facture-lignes .nombre { text-align: right; white-space: nowrap; }
 .facture-total td { border-bottom: 0; padding-top: 1rem; font-weight: 700; font-size: 1.15rem; color: var(--nuit); }
-.facture-total td:first-child { text-align: right; }
+.facture-total td { text-align: right; white-space: nowrap; }
+.facture-total-libelle-mobile span { display: none; }
 .facture-total .nombre { background: var(--sable); border-radius: 8px; }
 
 .facture-infos { margin-top: 1.4rem; font-size: 0.92rem; }
@@ -63,7 +64,9 @@
     .facture-titre { text-align: left; }
     .facture-parties { grid-template-columns: 1fr; gap: 1rem; }
     .facture-lignes th:nth-child(3), .facture-lignes td:nth-child(3) { display: none; }   /* prix unitaire masqué sur téléphone */
-    .facture-total td:first-child { text-align: left; }
+    .facture-total-libelle-mobile { text-align: left !important; }
+    .facture-total-libelle-mobile span { display: inline; }
+    .facture-lignes td, .facture-lignes th { padding-inline: 0.55rem; }
 }
 
 /* ===== À l'impression : seulement la feuille, sans fond ni boutons ===== */

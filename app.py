@@ -5,7 +5,7 @@ import unicodedata
 from urllib.parse import quote
 from datetime import date, datetime, time, timedelta
 from functools import wraps
-from flask import Flask, Response, jsonify, render_template, request, redirect, url_for, flash, abort, session
+from flask import Flask, Response, jsonify, send_from_directory, render_template, request, redirect, url_for, flash, abort, session
 from flask_wtf.csrf import CSRFProtect, CSRFError
 from werkzeug.security import check_password_hash
 from db import connecter, fermer_connexion_partagee
@@ -1151,6 +1151,25 @@ def avis():
         "avis.html", plats=plats, zones=ZONES, autre_zone=AUTRE_ZONE, erreurs=erreurs, formulaire=formulaire,
         avis_publies=lire_avis("publies", limite=12), statistiques=lire_statistiques_avis(seulement_publies=True),
     )
+
+# ===== Application installable (téléphone) =====
+# En ligne, Vercel sert directement public/sw.js et public/manifest.webmanifest :
+# ces deux routes ne servent qu'en local (python app.py).
+
+@app.route("/sw.js")
+def service_worker():
+    reponse = send_from_directory("public", "sw.js", mimetype="text/javascript")
+    reponse.headers["Cache-Control"] = "no-cache"
+    return reponse
+
+@app.route("/manifest.webmanifest")
+def manifeste():
+    return send_from_directory("public", "manifest.webmanifest", mimetype="application/manifest+json")
+
+@app.route("/hors-ligne")
+def hors_ligne():
+    """Affichée par l'application quand le téléphone n'a pas de réseau."""
+    return render_template("hors_ligne.html")
 
 @app.route("/reservation/confirmation")
 def confirmation_reservation():

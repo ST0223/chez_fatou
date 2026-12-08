@@ -80,7 +80,8 @@
     if (formulaireCommande) {
         const lignes = Array.from(formulaireCommande.querySelectorAll("[data-ligne]"));
         const resume = formulaireCommande.querySelector("[data-resume]");
-        const total = formulaireCommande.querySelector("[data-total]");
+        const totaux = formulaireCommande.querySelectorAll("[data-total]");          // récapitulatif + barre du bas (téléphone)
+        const nombrePlats = formulaireCommande.querySelector("[data-nombre-plats]");
 
         function enFcfa(nombre) {
             return nombre.toLocaleString("fr-FR") + " FCFA";
@@ -94,6 +95,7 @@
         // Recalcule le récapitulatif (affichage seulement : le serveur recalcule tout à l'envoi)
         function mettreAJour() {
             let somme = 0;
+            let nombre = 0;
             resume.innerHTML = "";
             lignes.forEach(function (ligne) {
                 const quantite = lireQuantite(ligne.querySelector("[data-quantite]"));
@@ -101,6 +103,7 @@
                 ligne.classList.toggle("choisie", quantite > 0);
                 if (quantite > 0) {
                     somme += quantite * prix;
+                    nombre += quantite;
                     const element = document.createElement("li");
                     const nom = document.createElement("span");
                     const montant = document.createElement("span");
@@ -116,7 +119,10 @@
                 vide.textContent = "Aucun plat pour l'instant.";
                 resume.append(vide);
             }
-            total.textContent = enFcfa(somme);
+            totaux.forEach(function (total) { total.textContent = enFcfa(somme); });
+            if (nombrePlats) {
+                nombrePlats.textContent = nombre === 0 ? "Aucun plat" : nombre + (nombre > 1 ? " plats" : " plat");
+            }
         }
 
         lignes.forEach(function (ligne) {
@@ -302,5 +308,47 @@
             image.src = URL.createObjectURL(fichier);   // adresse temporaire, uniquement dans ce navigateur
             apercu.replaceChildren(image);
         });
+    }
+    // ----- 9. Application installable (téléphone) -----
+    // Le service worker rend le site installable, plus rapide, et affiche une page « hors ligne » sans réseau
+    if ("serviceWorker" in navigator && window.isSecureContext) {
+        window.addEventListener("load", function () { navigator.serviceWorker.register("/sw.js").catch(function () {}); });
+    }
+
+    const installer = document.querySelector("[data-installer]");
+    const dejaInstallee = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+    if (dejaInstallee) document.documentElement.classList.add("app-installee");
+
+    if (installer && !dejaInstallee && localStorage.getItem("fatou-installer-ferme") === null
+        && window.matchMedia("(max-width: 860px)").matches) {
+        const boutonInstaller = installer.querySelector("[data-installer-bouton]");
+        const estIphone = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+        let invitation = null;
+
+        function montrer() { setTimeout(function () { installer.hidden = false; }, 2500); }
+        function fermer() { installer.hidden = true; localStorage.setItem("fatou-installer-ferme", "1"); }
+
+        installer.querySelector("[data-installer-fermer]").addEventListener("click", fermer);
+
+        if (estIphone) {
+            // iPhone : pas de bouton d'installation possible, on explique le geste (Partager → Sur l'écran d'accueil)
+            installer.querySelector("[data-installer-android]").hidden = true;
+            installer.querySelector("[data-installer-ios]").hidden = false;
+            boutonInstaller.hidden = true;
+            montrer();
+        } else {
+            // Android (Chrome, Samsung Internet...) : le navigateur fournit la vraie fenêtre d'installation
+            window.addEventListener("beforeinstallprompt", function (evenement) {
+                evenement.preventDefault();
+                invitation = evenement;
+                montrer();
+            });
+            boutonInstaller.addEventListener("click", function () {
+                if (!invitation) return;
+                invitation.prompt();
+                invitation.userChoice.finally(function () { invitation = null; fermer(); });
+            });
+        }
+        window.addEventListener("appinstalled", fermer);
     }
 })();

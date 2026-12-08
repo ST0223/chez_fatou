@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icone %}
+{% block titre %}Hors connexion · {{ restaurant.nom }}{% endblock %}
+{% block contenu %}
+<section class="section page-hors-ligne">
+    <div class="conteneur centre">
+        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="96" height="96">
+        <h1>Pas de connexion</h1>
+        <p class="discret">Impossible de joindre {{ restaurant.nom }} pour le moment.<br>Vérifiez votre réseau puis réessayez.</p>
+        <p class="hero-actions hero-actions-centre">
+            <button type="button" class="bouton" onclick="location.reload()">Réessayer</button>
+            <a class="bouton bouton-contour" href="tel:{{ restaurant.telephone_lien }}">{{ icone("telephone", 18) }} Appeler</a>
+        </p>
+    </div>
+</section>
+{% endblock %}

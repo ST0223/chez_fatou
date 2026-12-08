@@ -108,5 +108,22 @@ def test_facture_vue_par_un_client_sans_boutons_de_gestion(client):
 
 
 def test_pied_de_page_sans_liens_repetes(client):
-    pied = client.get("/").get_data(as_text=True).split('<footer class="pied"')[1]
+    pied = client.get("/").get_data(as_text=True).split('<footer class="pied"')[1].split("</footer>")[0]
     assert 'href="/menu"' not in pied and 'href="/avis"' not in pied and 'href="/reserver"' not in pied
+
+
+def test_application_installable(client):
+    manifeste = client.get("/manifest.webmanifest")
+    assert manifeste.status_code == 200 and manifeste.get_json()["display"] == "standalone"
+    sw = client.get("/sw.js")
+    assert sw.status_code == 200 and "javascript" in sw.mimetype
+    assert client.get("/hors-ligne").status_code == 200
+    for icone in ("icon-192.png", "icon-512.png", "icon-maskable-512.png", "apple-touch-icon.png"):
+        assert client.get(f"/static/icons/{icone}").status_code == 200
+    accueil = client.get("/").get_data(as_text=True)
+    assert 'rel="manifest"' in accueil and 'class="barre-onglets"' in accueil
+
+
+def test_commander_sans_onglets_mais_avec_barre_de_validation(client):
+    html = client.get("/commander").get_data(as_text=True)
+    assert 'class="barre-onglets"' not in html and 'class="barre-validation"' in html

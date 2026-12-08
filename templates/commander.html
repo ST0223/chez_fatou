@@ -129,6 +129,15 @@
             <button type="submit" class="bouton bouton-large">{{ icone("check", 18) }} Valider la commande</button>
             <p class="recap-note">Le total définitif est confirmé à la validation. Paiement en espèces, Orange Money ou Wave.</p>
         </aside>
+
+        {# Téléphone : total et bouton toujours visibles en bas de l'écran #}
+        <div class="barre-validation">
+            <div class="barre-validation-total">
+                <span data-nombre-plats>Aucun plat</span>
+                <strong data-total>0 FCFA</strong>
+            </div>
+            <button type="submit" class="bouton">{{ icone("check", 18) }} Valider</button>
+        </div>
     </form>
 </section>
 {% endblock %}

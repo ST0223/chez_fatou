@@ -2,12 +2,20 @@
 
 *La teranga dans chaque assiette.*
 
-Site web du restaurant (fictif) **Chez Fatou**, cuisine sénégalaise :
+Site web du restaurant (fictif) **Chez Fatou**, cuisine sénégalaise. **Version de démonstration** :
+adresse, numéros, NINEA et livreurs sont inventés.
 
-- **côté clients** : accueil, menu avec photos, étoiles, promotions et recherche, histoire du restaurant et de la cheffe, commande en ligne, réservation de table, contacts WhatsApp / Facebook / TikTok ;
-- **côté gestion** (`/admin`, protégé par mot de passe) : tableau de bord, suivi des commandes et des réservations,
-  livraisons (carte de Dakar, 5 livreurs avec zones d'intervention et position connue, attribution des courses),
-  avis des clients (notes des plats et des livraisons, modération), gestion des plats (photo, note, promotion).
+En ligne : **https://restaurantflex.vercel.app** (espace de gestion : `/admin`).
+
+- **côté clients** : accueil (histoire, plats signatures, offres, avis choisis, infos pratiques), menu avec photos,
+  étoiles, promotions et recherche, commande en ligne avec facture, réservation de table, avis, contacts
+  WhatsApp / Facebook / TikTok ;
+- **sur téléphone** : une vraie allure d'application (barre d'onglets en bas, total de commande toujours visible),
+  **installable** sur l'écran d'accueil d'Android et d'iPhone (voir plus bas) ;
+- **côté gestion** (`/admin`, protégé par mot de passe) : tableau de bord, suivi des commandes et des réservations
+  avec **alertes** (son, bandeau, notifications), livraisons (carte de Dakar, 5 livreurs avec zones d'intervention
+  et position connue, attribution des courses), avis des clients (modération, **jusqu'à 5 avis mis à l'accueil**),
+  gestion des plats (photo, note, promotion).
 
 Réalisé avec **Python**, **Flask**, **PostgreSQL** (Neon), HTML / CSS et un peu de JavaScript.
 
@@ -51,9 +59,8 @@ Réalisé avec **Python**, **Flask**, **PostgreSQL** (Neon), HTML / CSS et un pe
    python creer_admin.py
    ```
 
-7. Photos des plats : les envoyer depuis l'espace de gestion (elles sont rangées dans la base Neon),
-   ou, pour les plats de départ, placer les images dans `public/static/images/plats/`
-   (`thieboudienne.jpg`, `yassa-poulet.jpg`, `mafe.jpg`, `thiou-boulettes.jpg`). Elles ne sont pas fournies dans le dépôt.
+7. Photos des plats : les envoyer depuis l'espace de gestion (**Plats → Modifier**). Elles sont rangées dans la base
+   Neon, pas dans le dépôt. Sans photo, le plat affiche le logo.
 
 ## Mise en ligne sur Vercel
 
@@ -83,6 +90,24 @@ python app.py
 - Site client : http://127.0.0.1:5000/
 - Espace de gestion : http://127.0.0.1:5000/admin
 
+## Version téléphone et application
+
+Sur téléphone (écran de moins de 860 px), le site prend l'allure d'une application :
+- **barre d'onglets en bas** : Accueil · Menu · **Réserver** (au centre) · Avis · WhatsApp, au-dessus de la barre de geste
+  de l'iPhone ; en haut, un bouton pour appeler ;
+- **Commander** : le total et le bouton « Valider » restent fixés en bas de l'écran ;
+- **menu en liste** (photo à gauche), plats signatures et avis qui défilent au doigt ;
+- champs en 16 px (l'iPhone ne zoome plus dans la page pendant la saisie).
+
+**Installer l'application** (gratuit, sans App Store ni Play Store) :
+- **Android** (Chrome) : un bandeau « Installer » apparaît après quelques secondes, ou menu ⋮ → *Installer l'application* ;
+- **iPhone** (Safari) : bouton *Partager* → *Sur l'écran d'accueil* (le site le rappelle dans un petit bandeau).
+
+L'application s'ouvre en plein écran avec l'icône Chez Fatou, et se met à jour toute seule à chaque mise en ligne.
+Sans réseau, elle montre les dernières pages vues, ou une page « Pas de connexion » avec un bouton pour appeler.
+Les fichiers : `public/manifest.webmanifest` (nom, couleurs, icônes), `public/sw.js` (le *service worker* :
+cache et mode hors ligne ; changer `VERSION` force la mise à jour du cache), `public/static/icons/`.
+
 ## Alertes de l'espace de gestion
 
 Quand une page de gestion est ouverte, elle vérifie toutes les 30 secondes s'il y a de nouvelles commandes
@@ -94,7 +119,7 @@ ou réservations. Si oui : un son, un bandeau en bas à droite et un compteur da
 
 ## Tests
 
-Les tests vérifient tout le site (pages, commande, réservation, avis, gestion, photos, alertes)
+Les tests vérifient tout le site (pages, commande, facture, réservation, avis, gestion, photos, alertes, application)
 sur une base PostgreSQL **de test**, jamais sur Neon.
 
 ```powershell
@@ -116,7 +141,9 @@ Sur GitHub, ils tournent à chaque envoi (onglet **Actions** du dépôt), avec u
 | `creer_admin.py` | création du compte de gestion |
 | `templates/` | les pages clients ; `templates/admin/` les pages de gestion ; `_macros.html` les morceaux réutilisables |
 | `public/static/style.css`, `public/static/admin.css` | l'apparence (couleurs dans `:root`) |
-| `public/static/site.js` | animations, recherche instantanée, total de commande en direct |
+| `public/static/mobile.css` | la version téléphone (barre d'onglets, liste du menu, barre de commande…) |
+| `public/manifest.webmanifest`, `public/sw.js`, `public/static/icons/` | l'application installable |
+| `public/static/site.js` | animations, recherche instantanée, total de commande en direct, installation de l'app |
 | `public/static/images/logo.svg` | le logo |
 | `public/static/alertes.js` | les alertes de nouvelles commandes et réservations (admin) |
 | `tests/` | les tests automatiques (`conftest.py` prépare la base de test) |

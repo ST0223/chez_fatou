@@ -83,8 +83,11 @@
                 {% endfor %}
             </tbody>
             <tfoot>
+                {# Même découpage que les lignes (2 + 1 + 1 colonnes) : sur téléphone, la colonne
+                   « prix unitaire » est masquée et le libellé passe dans la première cellule #}
                 <tr class="facture-total">
-                    <td colspan="3">Total à payer</td>
+                    <td colspan="2" class="facture-total-libelle-mobile"><span>Total à payer</span></td>
+                    <td class="facture-total-libelle">Total à payer</td>
                     <td class="nombre">{{ commande.total|fcfa }}</td>
                 </tr>
             </tfoot>
