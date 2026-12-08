@@ -137,6 +137,40 @@
     </div>
 </section>
 
+{# ===== 5 bis. Avis choisis par le restaurant (5 au maximum) ===== #}
+{% if avis_accueil %}
+<section class="section">
+    <div class="conteneur">
+        <div class="section-titre apparition">
+            <p class="surtitre">Ils ont goûté, ils en parlent</p>
+            <h2>L'avis de nos clients</h2>
+            <span class="ornement" aria-hidden="true"></span>
+        </div>
+        <div class="grille-avis-accueil">
+            {% for un_avis in avis_accueil %}
+                <article class="carte-avis apparition" style="--delai: {{ loop.index0 * 0.08 }}s">
+                    <div class="carte-avis-tete">
+                        <span class="avatar" aria-hidden="true">{{ un_avis.nom_client[:1]|upper }}</span>
+                        <div>
+                            <strong>{{ un_avis.nom_client }}</strong>
+                            <span class="discret petit">{{ un_avis.date_avis.strftime("%d/%m/%Y") }}{% if un_avis.zone %} · {{ un_avis.zone }}{% endif %}</span>
+                        </div>
+                    </div>
+                    <p class="carte-avis-notes">
+                        <span>{{ un_avis.nom_plat }} {{ etoiles(un_avis.note_plat, avec_chiffre=False) }}</span>
+                        {% if un_avis.note_livraison %}<span>Livraison {{ etoiles(un_avis.note_livraison, avec_chiffre=False) }}</span>{% endif %}
+                    </p>
+                    {% if un_avis.commentaire %}<p class="carte-avis-texte">« {{ un_avis.commentaire }} »</p>{% endif %}
+                </article>
+            {% endfor %}
+        </div>
+        <p class="centre apparition">
+            <a class="lien-fleche" href="{{ url_for('avis') }}">Lire tous les avis et donner le vôtre {{ icone("fleche", 18) }}</a>
+        </p>
+    </div>
+</section>
+{% endif %}
+
 {# ===== 6. Infos pratiques et contact ===== #}
 <section class="section section-sable" id="contact">
     <div class="conteneur">

@@ -134,10 +134,14 @@ VUES = {
     "a_livrer": "c.mode = 'livraison' AND c.statut <> 'livree'",   # utilisée par la page Livraisons
 }
 
+# Nombre maximum d'avis affichés sur la page d'accueil
+MAX_AVIS_ACCUEIL = 5
+
 # Les onglets de la page Avis
 VUES_AVIS = {
     "a_moderer": "publie = FALSE",
     "publies": "publie = TRUE",
+    "a_la_une": "a_la_une = TRUE",
     "tous": "1 = 1",
 }
 
@@ -694,24 +698,47 @@ def lire_statistiques_avis(seulement_publies=False):
 def compter_avis():
     connexion = connecter()
     curseur = connexion.cursor()
-    curseur.execute("SELECT COUNT(*) FILTER (WHERE NOT publie), COUNT(*) FILTER (WHERE publie), COUNT(*) FROM avis")
-    a_moderer, publies, tous = (int(n or 0) for n in curseur.fetchone())
+    curseur.execute("""
+        SELECT COUNT(*) FILTER (WHERE NOT publie), COUNT(*) FILTER (WHERE publie),
+               COUNT(*) FILTER (WHERE a_la_une), COUNT(*)
+        FROM avis
+    """)
+    a_moderer, publies, a_la_une, tous = (int(n or 0) for n in curseur.fetchone())
     connexion.close()
-    return {"a_moderer": a_moderer, "publies": publies, "tous": tous}
+    return {"a_moderer": a_moderer, "publies": publies, "a_la_une": a_la_une, "tous": tous}
 
 def moderer_avis_en_base(id_avis, action):
+    """Renvoie False si l'avis n'existe pas. Lève ValueError si l'accueil a déjà ses 5 avis."""
     connexion = connecter()
-    curseur = connexion.cursor()
-    curseur.execute("SELECT id FROM avis WHERE id = %s", (id_avis,))
-    trouve = curseur.fetchone() is not None
-    if trouve:
+    try:
+        curseur = connexion.cursor()
+        # Verrou : deux clics simultanés ne peuvent pas mettre un 6e avis à l'accueil
+        curseur.execute("SELECT pg_advisory_xact_lock(hashtext('avis a la une'))")
+        curseur.execute("SELECT a_la_une FROM avis WHERE id = %s", (id_avis,))
+        ligne = curseur.fetchone()
+        if ligne is None:
+            connexion.rollback()
+            return False
         if action == "supprimer":
             curseur.execute("DELETE FROM avis WHERE id = %s", (id_avis,))
-        else:
-            curseur.execute("UPDATE avis SET publie = %s WHERE id = %s", (action == "publier", id_avis))
+        elif action == "publier":
+            curseur.execute("UPDATE avis SET publie = TRUE WHERE id = %s", (id_avis,))
+        elif action == "masquer":
+            # Un avis masqué n'a plus rien à faire sur l'accueil
+            curseur.execute("UPDATE avis SET publie = FALSE, a_la_une = FALSE WHERE id = %s", (id_avis,))
+        elif action == "retirer_accueil":
+            curseur.execute("UPDATE avis SET a_la_une = FALSE WHERE id = %s", (id_avis,))
+        elif action == "accueil" and not ligne[0]:
+            curseur.execute("SELECT COUNT(*) FROM avis WHERE a_la_une")
+            if curseur.fetchone()[0] >= MAX_AVIS_ACCUEIL:
+                connexion.rollback()
+                raise ValueError(f"L'accueil affiche déjà {MAX_AVIS_ACCUEIL} avis : retirez-en un d'abord.")
+            # Mettre un avis à l'accueil le publie aussi
+            curseur.execute("UPDATE avis SET publie = TRUE, a_la_une = TRUE WHERE id = %s", (id_avis,))
         connexion.commit()
-    connexion.close()
-    return trouve
+        return True
+    finally:
+        connexion.close()
 
 def lire_utilisateur(identifiant):
     connexion = connecter()
@@ -1019,6 +1046,7 @@ def accueil():
     promotions = [plat for plat in plats if plat["remise"] > 0]
     photos_par_nom = {plat["nom"]: plat for plat in plats if plat["image"]}
     return render_template("accueil.html", signatures=signatures, promotions=promotions,
+                           avis_accueil=lire_avis("a_la_une", limite=MAX_AVIS_ACCUEIL),
                            plat_vedette=photos_par_nom.get("Thiéboudienne"), plat_histoire=photos_par_nom.get("Mafé"))
 
 @app.route("/menu")
@@ -1296,20 +1324,24 @@ def liste_avis():
         vue = "a_moderer"
     return render_template(
         "admin/avis.html", avis=lire_avis(vue), vue=vue, compteurs=compter_avis(),
-        statistiques=lire_statistiques_avis(),
+        statistiques=lire_statistiques_avis(), max_accueil=MAX_AVIS_ACCUEIL,
     )
 
 @app.route("/admin/avis/<int:id_avis>", methods=["POST"])
 @connexion_requise
 def moderer_avis(id_avis):
     action = request.form.get("action", "")
-    messages = {"publier": "publié", "masquer": "masqué", "supprimer": "supprimé"}
+    messages = {"publier": "publié", "masquer": "masqué", "supprimer": "supprimé",
+                "accueil": "ajouté à la page d'accueil", "retirer_accueil": "retiré de la page d'accueil"}
     if action not in messages:
         flash("Action inconnue.")
-    elif not moderer_avis_en_base(id_avis, action):
-        abort(404)
     else:
-        flash(f"Avis n°{id_avis} {messages[action]}.")
+        try:
+            if not moderer_avis_en_base(id_avis, action):
+                abort(404)
+            flash(f"Avis n°{id_avis} {messages[action]}.")
+        except ValueError as probleme:
+            flash(str(probleme))
     return redirect(retour_securise(url_for("liste_avis")))
 
 @app.route("/admin/commandes/<int:id_commande>/statut", methods=["POST"])

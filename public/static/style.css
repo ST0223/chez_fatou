@@ -781,6 +781,14 @@ em { font-style: italic; color: var(--or-fonce); }
 .carte-avis-notes span { display: inline-flex; align-items: center; gap: 0.4rem; }
 .carte-avis-texte { font-style: italic; color: var(--texte); margin: 0; }
 
+/* Avis sur la page d'accueil : 5 au maximum, centrés (3 puis 2) */
+.grille-avis-accueil { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.4rem; margin-bottom: 2.5rem; }
+.grille-avis-accueil .carte-avis { flex: 1 1 280px; max-width: 360px; }
+
+/* Admin : badge « À l'accueil » */
+.badges-avis { display: inline-flex; flex-wrap: wrap; gap: 0.35rem; justify-content: flex-end; }
+.badge-accueil { display: inline-flex; align-items: center; gap: 0.25rem; background: var(--or-clair); color: var(--nuit); }
+
 .avatar {
     display: grid; place-items: center; flex-shrink: 0;
     width: 40px; height: 40px; border-radius: 50%;

@@ -113,6 +113,7 @@ curseur.execute("""
         note_livraison SMALLINT,
         commentaire VARCHAR(500) NOT NULL DEFAULT '',
         publie BOOLEAN NOT NULL DEFAULT FALSE,
+        a_la_une BOOLEAN NOT NULL DEFAULT FALSE,    -- affiché sur la page d'accueil (5 au maximum)
         date_avis TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
         FOREIGN KEY (plat_id) REFERENCES plats(id) ON DELETE SET NULL
     )

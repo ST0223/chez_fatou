@@ -60,6 +60,7 @@
 <nav class="onglets-admin" aria-label="Filtrer les avis">
     <a href="{{ url_for('liste_avis', vue='a_moderer') }}" {% if vue == 'a_moderer' %}aria-current="page"{% endif %}>À modérer <span>{{ compteurs.a_moderer }}</span></a>
     <a href="{{ url_for('liste_avis', vue='publies') }}" {% if vue == 'publies' %}aria-current="page"{% endif %}>Publiés <span>{{ compteurs.publies }}</span></a>
+    <a href="{{ url_for('liste_avis', vue='a_la_une') }}" {% if vue == 'a_la_une' %}aria-current="page"{% endif %}>À l'accueil <span>{{ compteurs.a_la_une }} / {{ max_accueil }}</span></a>
     <a href="{{ url_for('liste_avis', vue='tous') }}" {% if vue == 'tous' %}aria-current="page"{% endif %}>Tous <span>{{ compteurs.tous }}</span></a>
 </nav>
 
@@ -71,7 +72,10 @@
                     <strong>{{ un_avis.nom_client }}</strong>
                     <span class="discret">{{ un_avis.date_avis.strftime("%d/%m à %H:%M") }}</span>
                 </div>
-                <span class="badge {% if un_avis.publie %}statut-confirmee{% else %}statut-en_attente{% endif %}">{% if un_avis.publie %}Publié{% else %}À modérer{% endif %}</span>
+                <span class="badges-avis">
+                    {% if un_avis.a_la_une %}<span class="badge badge-accueil">{{ icone("etoile", 13) }} À l'accueil</span>{% endif %}
+                    <span class="badge {% if un_avis.publie %}statut-confirmee{% else %}statut-en_attente{% endif %}">{% if un_avis.publie %}Publié{% else %}À modérer{% endif %}</span>
+                </span>
             </div>
             <p class="carte-admin-client">
                 {{ icone("telephone", 15) }} <a href="tel:{{ un_avis.telephone }}">{{ un_avis.telephone }}</a>
@@ -84,6 +88,22 @@
             {% if un_avis.commentaire %}<p class="carte-admin-message">« {{ un_avis.commentaire }} »</p>{% endif %}
 
             <div class="carte-admin-pied carte-admin-pied-droite">
+                {% if un_avis.a_la_une %}
+                    <form method="post" action="{{ url_for('moderer_avis', id_avis=un_avis.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="retirer_accueil">
+                        <button type="submit" class="bouton bouton-mini bouton-contour">Retirer de l'accueil</button>
+                    </form>
+                {% elif compteurs.a_la_une < max_accueil %}
+                    <form method="post" action="{{ url_for('moderer_avis', id_avis=un_avis.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="accueil">
+                        <button type="submit" class="bouton bouton-mini">{{ icone("etoile", 14) }} Mettre à l'accueil</button>
+                    </form>
+                {% else %}
+                    <button type="button" class="bouton bouton-mini bouton-contour" disabled
+                            title="L'accueil affiche déjà {{ max_accueil }} avis : retirez-en un d'abord.">Accueil complet ({{ max_accueil }}/{{ max_accueil }})</button>
+                {% endif %}
                 {% for action, libelle, style in ([("masquer", "Masquer", "bouton-contour")] if un_avis.publie else [("publier", "Publier", "")]) + [("supprimer", "Supprimer", "bouton-danger")] %}
                     <form method="post" action="{{ url_for('moderer_avis', id_avis=un_avis.id) }}">
                         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
