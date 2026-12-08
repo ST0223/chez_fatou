@@ -97,3 +97,16 @@ def test_histoire_accessible_depuis_l_accueil(client):
     accueil = client.get("/").get_data(as_text=True)
     assert '<p class="surtitre">Notre histoire</p>' in accueil
     assert 'href="/notre-histoire"' in accueil
+
+
+def test_facture_vue_par_un_client_sans_boutons_de_gestion(client):
+    commander(client)
+    jeton = requete("SELECT jeton_facture FROM commandes")[0]["jeton_facture"]
+    html = client.get(f"/facture/{jeton}").get_data(as_text=True)
+    assert "Retour au site" in html
+    assert "/admin" not in html and "Envoyer au client" not in html
+
+
+def test_pied_de_page_sans_liens_repetes(client):
+    pied = client.get("/").get_data(as_text=True).split('<footer class="pied"')[1]
+    assert 'href="/menu"' not in pied and 'href="/avis"' not in pied and 'href="/reserver"' not in pied

@@ -108,3 +108,11 @@ def test_masquer_un_avis_le_retire_de_l_accueil(admin):
 
 def test_avis_inexistant(admin):
     assert admin.post("/admin/avis/999", data={"action": "accueil"}).status_code == 404
+
+
+def test_facture_vue_par_la_gestion(admin):
+    admin.post("/commander", data={"quantite_1": "1", "nom_client": "Awa Diop", "telephone": "77 123 45 67",
+                                   "mode": "emporter", "paiement": "especes"})
+    jeton = requete("SELECT jeton_facture FROM commandes")[0]["jeton_facture"]
+    html = admin.get(f"/facture/{jeton}").get_data(as_text=True)
+    assert "Gestion des commandes" in html and "Envoyer au client" in html and "Retour au site" in html

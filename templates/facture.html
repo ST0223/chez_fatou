@@ -18,11 +18,11 @@
     {# Barre d'actions : visible à l'écran, jamais imprimée #}
     <div class="actions-facture">
         <button type="button" class="bouton bouton-petit" onclick="window.print()">{{ icone("check", 16) }} Imprimer / Enregistrer en PDF</button>
+        <a class="bouton bouton-petit bouton-contour" href="{{ url_for('accueil') }}">{{ icone("retour", 16) }} Retour au site</a>
+        {# Boutons réservés à l'espace de gestion : un client ne les voit jamais #}
         {% if est_admin %}
             <a class="bouton bouton-petit bouton-whatsapp" href="{{ commande|lien_whatsapp_facture }}" target="_blank" rel="noopener">{{ icone("whatsapp", 16) }} Envoyer au client</a>
-            <a class="bouton bouton-petit bouton-contour" href="{{ url_for('liste_commandes') }}">{{ icone("retour", 16) }} Commandes</a>
-        {% else %}
-            <a class="bouton bouton-petit bouton-contour" href="{{ url_for('accueil') }}">{{ icone("retour", 16) }} Retour au site</a>
+            <a class="bouton bouton-petit bouton-contour" href="{{ url_for('liste_commandes') }}">{{ icone("tableau", 16) }} Gestion des commandes</a>
         {% endif %}
     </div>
 

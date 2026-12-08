@@ -617,17 +617,10 @@ em { font-style: italic; color: var(--or-fonce); }
 .pied .liste-horaires dd { color: var(--blanc); }
 .pied-nom { font: 700 1.4rem var(--police-titre); color: var(--blanc); margin: 0.8rem 0 0.2rem; }
 .pied-slogan { font: italic 1rem var(--police-titre); color: var(--or-clair); }
-.pied-liens { display: flex; gap: 1.4rem; }
-.pied-liens a { color: rgba(255, 255, 255, 0.75); }
-.pied-liens a:hover { color: var(--or-clair); }
-/* Barre du bas : copyright à gauche, liens à droite (empilés et centrés sur téléphone) */
+/* Barre du bas : le copyright, centré */
 .pied-bas { margin-top: 3rem; border-top: 1px solid rgba(255, 255, 255, 0.1); }
-.pied-bas-interieur {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 0.8rem 2rem; padding-block: 1.4rem;
-}
+.pied-bas-interieur { display: flex; justify-content: center; text-align: center; padding-block: 1.4rem; }
 .pied .pied-copyright { display: block; margin: 0; color: rgba(255, 255, 255, 0.5); font-size: 0.85rem; }
-@media (max-width: 640px) { .pied-bas-interieur { flex-direction: column; text-align: center; } }
 
 /* Bouton WhatsApp flottant */
 .whatsapp-flottant {
