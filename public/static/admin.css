@@ -369,3 +369,26 @@ a.kpi:hover { transform: translateY(-4px); box-shadow: var(--ombre-forte); }
     padding: 0.35rem 0.5rem; font: inherit; font-size: 0.82rem;
     border: 1px solid var(--ligne); border-radius: 8px; background: var(--blanc); color: var(--texte);
 }
+/* ===== Alerte : nouvelle commande ou réservation ===== */
+.alerte-nouveaute {
+    position: fixed; right: 1.5rem; bottom: 1.5rem; z-index: 50; max-width: 360px;
+    background: var(--nuit); color: var(--blanc); border-radius: var(--rayon);
+    padding: 1rem 1.2rem; box-shadow: var(--ombre-forte);
+    border-left: 5px solid var(--or);
+    animation: alerte-entree .4s ease-out;
+}
+.alerte-nouveaute[hidden] { display: none; }
+.alerte-nouveaute p { margin: 0 0 0.8rem; font-weight: 600; }
+.alerte-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.alerte-actions [hidden] { display: none; }
+.alerte-nouveaute .bouton-contour { color: var(--blanc); border-color: rgba(255, 255, 255, 0.5); }
+@keyframes alerte-entree { from { transform: translateY(20px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .alerte-nouveaute { animation: none; } }
+
+.bouton-notifications {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; opacity: 0.85;
+}
+.bouton-notifications:hover { opacity: 1; text-decoration: underline; }
+.bouton-notifications[hidden] { display: none; }
+@media (max-width: 600px) { .alerte-nouveaute { left: 1rem; right: 1rem; bottom: 1rem; max-width: none; } }

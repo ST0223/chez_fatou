@@ -83,6 +83,28 @@ python app.py
 - Site client : http://127.0.0.1:5000/
 - Espace de gestion : http://127.0.0.1:5000/admin
 
+## Alertes de l'espace de gestion
+
+Quand une page de gestion est ouverte, elle vérifie toutes les 30 secondes s'il y a de nouvelles commandes
+ou réservations. Si oui : un son, un bandeau en bas à droite et un compteur dans l'onglet du navigateur, par exemple « (2) Tableau de bord ».
+- Le bouton **« Activer les notifications »** (en bas de la barre latérale) affiche aussi une notification
+  quand l'onglet est en arrière-plan.
+- Le navigateur ne joue un son qu'après un premier clic sur la page : cliquez une fois sur l'admin en arrivant.
+- **« OK, vu »** fait disparaître le bandeau. Ouvrir la page Commandes ou Réservations compte aussi comme « vu ».
+
+## Tests
+
+Les tests vérifient tout le site (pages, commande, réservation, avis, gestion, photos, alertes)
+sur une base PostgreSQL **de test**, jamais sur Neon.
+
+```powershell
+python -m pip install -r requirements-dev.txt
+python -m pytest
+```
+
+Sur votre ordinateur, un PostgreSQL intégré (`pgserver`) est lancé tout seul.
+Sur GitHub, ils tournent à chaque envoi (onglet **Actions** du dépôt), avec une vraie base PostgreSQL.
+
 ## Organisation
 
 | Fichier | Rôle |
@@ -96,5 +118,9 @@ python app.py
 | `public/static/style.css`, `public/static/admin.css` | l'apparence (couleurs dans `:root`) |
 | `public/static/site.js` | animations, recherche instantanée, total de commande en direct |
 | `public/static/images/logo.svg` | le logo |
+| `public/static/alertes.js` | les alertes de nouvelles commandes et réservations (admin) |
+| `tests/` | les tests automatiques (`conftest.py` prépare la base de test) |
+| `.github/workflows/tests.yml` | lance les tests sur GitHub à chaque envoi |
+| `vercel.json` | réglage Vercel : le site tourne à Francfort, près de la base Neon |
 | `docs/` | le guide Word du projet |
 | `inspiration/` | images d'inspiration (non publiées sur GitHub) |

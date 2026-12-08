@@ -41,6 +41,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit">{{ icone("sortie", 18) }} Déconnexion</button>
             </form>
+            <button type="button" class="bouton-notifications" data-activer-notifications hidden>{{ icone("etoile", 18) }} Activer les notifications</button>
             <p class="admin-utilisateur">Connectée : <strong>{{ session.utilisateur }}</strong></p>
         </div>
     </aside>
@@ -49,6 +50,18 @@
         {% for message in get_flashed_messages() %}<p class="message succes">{{ message }}</p>{% endfor %}
         {% block contenu %}{% endblock %}
     </main>
+
+    {# Bandeau d'alerte : rempli par alertes.js quand une commande ou une réservation arrive #}
+    <div class="alerte-nouveaute" role="status" aria-live="polite" data-alerte hidden>
+        <p data-alerte-texte></p>
+        <div class="alerte-actions">
+            <a class="bouton bouton-mini" href="{{ url_for('liste_commandes') }}" data-alerte-commandes>Voir les commandes</a>
+            <a class="bouton bouton-mini" href="{{ url_for('liste_reservations') }}" data-alerte-reservations>Voir les réservations</a>
+            <button type="button" class="bouton bouton-mini bouton-contour" data-alerte-ok>OK, vu</button>
+        </div>
+    </div>
+    <script src="{{ url_for('static', filename='alertes.js') }}" defer
+            data-url="{{ url_for('nouveautes') }}" data-page="{{ page }}"></script>
 {% else %}
     {# ===== Pas connectée : uniquement le logo et la page demandée (la connexion) ===== #}
     <main class="admin-porte">

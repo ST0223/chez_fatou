@@ -1,0 +1,5 @@
+# Outils pour les tests (pas nécessaires pour faire tourner le site)
+-r requirements.txt
+pytest==9.2.0
+# PostgreSQL intégré pour lancer les tests sur son ordinateur sans rien installer d'autre
+pgserver==0.1.4 ; sys_platform != "linux"

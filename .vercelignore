@@ -1,0 +1,5 @@
+tests/
+.github/
+docs/
+requirements-dev.txt
+pytest.ini

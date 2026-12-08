@@ -5,7 +5,7 @@ import unicodedata
 from urllib.parse import quote
 from datetime import date, datetime, time, timedelta
 from functools import wraps
-from flask import Flask, Response, render_template, request, redirect, url_for, flash, abort, session
+from flask import Flask, Response, jsonify, render_template, request, redirect, url_for, flash, abort, session
 from flask_wtf.csrf import CSRFProtect, CSRFError
 from werkzeug.security import check_password_hash
 from db import connecter, fermer_connexion_partagee
@@ -1222,6 +1222,38 @@ def tableau_de_bord():
         derniers_avis=lire_avis("tous", limite=4),
         statuts=STATUTS, etape_suivante=ETAPE_SUIVANTE, statuts_reservation=STATUTS_RESERVATION,
     )
+
+# ===== Alertes : nouvelles commandes et réservations =====
+
+@app.route("/admin/nouveautes")
+def nouveautes():
+    """Interrogée toutes les 30 secondes par les pages de gestion (static/alertes.js).
+    Reçoit les derniers numéros déjà vus, renvoie combien il y en a de nouveaux."""
+    if "utilisateur" not in session:
+        return jsonify(erreur="deconnecte"), 401
+    vu_commande = request.args.get("commande", type=int)
+    vu_reservation = request.args.get("reservation", type=int)
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute(
+        """
+        SELECT (SELECT COALESCE(MAX(id), 0) FROM commandes),
+               (SELECT COUNT(*) FROM commandes WHERE id > %s),
+               (SELECT COALESCE(MAX(id), 0) FROM reservations),
+               (SELECT COUNT(*) FROM reservations WHERE id > %s)
+        """,
+        # Pas encore de numéro vu (première visite) : rien n'est « nouveau »
+        (vu_commande if vu_commande is not None else 2**31 - 1,
+         vu_reservation if vu_reservation is not None else 2**31 - 1),
+    )
+    derniere_commande, nouvelles_commandes, derniere_reservation, nouvelles_reservations = curseur.fetchone()
+    connexion.close()
+    reponse = jsonify(
+        derniere_commande=derniere_commande, nouvelles_commandes=nouvelles_commandes,
+        derniere_reservation=derniere_reservation, nouvelles_reservations=nouvelles_reservations,
+    )
+    reponse.headers["Cache-Control"] = "no-store"
+    return reponse
 
 # ===== Gestion des commandes (réservée) =====
 
