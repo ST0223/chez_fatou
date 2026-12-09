@@ -74,6 +74,8 @@ Réalisé avec **Python**, **Flask**, **PostgreSQL** (Neon), HTML / CSS et un pe
 
 8. Photos des plats : les envoyer depuis l'espace de gestion (**Plats → Modifier**). Elles sont rangées dans la base
    Neon, pas dans le dépôt. Sans photo, le plat affiche le logo.
+   Pour en ranger plusieurs d'un coup : déposer les fichiers dans `public/static/images/plats/` (dossier non publié),
+   les associer aux plats dans `importer_photos.py`, puis lancer `python importer_photos.py` (photos réduites à 900 px).
 
 ## Mise en ligne sur Vercel
 
@@ -212,6 +214,7 @@ Sur GitHub, ils tournent à chaque envoi (onglet **Actions** du dépôt), avec u
 | `db.py` | la connexion à PostgreSQL (Neon), avec le pilote pg8000 |
 | `init_db.py` | création des tables et des plats de départ (⚠️ remet tout à zéro) |
 | `mettre_a_jour_db.py` | mise à jour d'une base existante, sans rien effacer |
+| `importer_photos.py` | range les photos de `images/plats/` dans la base et les attache aux plats |
 | `donnees_depart.py` | les plats, boissons, desserts et les 5 livreurs de départ |
 | `creer_admin.py` | création du compte de gestion |
 | `templates/` | les pages clients (dont `suivi.html`, et `livreur.html` pour les livreurs) ; `templates/admin/` les pages de gestion (dont `cuisine.html`, `ticket.html`, `statistiques.html`, `clients.html`) ; `_macros.html` les morceaux réutilisables |
