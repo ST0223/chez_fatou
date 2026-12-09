@@ -8,7 +8,7 @@ html { -webkit-text-size-adjust: 100%; }
 
 /* Éléments propres au téléphone : cachés sur ordinateur */
 .barre-onglets, .barre-validation, .entete-appel { display: none; }
-.installer-app[hidden] { display: none; }
+.installer-app[hidden], .installer-app [hidden] { display: none !important; }
 
 .page-hors-ligne img { margin: 0 auto 1.2rem; display: block; }
 

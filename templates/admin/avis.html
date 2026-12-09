@@ -24,9 +24,9 @@
         <span class="kpi-libelle">note moyenne des livraisons ({{ general.nombre_livraison }} avis)</span>
     </div>
     <div class="kpi apparition" style="--delai: .16s">
-        <span class="kpi-haut"><span class="kpi-icone kpi-promo">{{ icone("etoile", 22) }}</span><span class="kpi-titre">Modération</span></span>
+        <span class="kpi-haut"><span class="kpi-icone kpi-promo">{{ icone("etoile", 22) }}</span><span class="kpi-titre">Masqués</span></span>
         <span class="kpi-valeur">{{ compteurs.a_moderer }}</span>
-        <span class="kpi-libelle">avis à modérer</span>
+        <span class="kpi-libelle">avis masqués (publiés sans relecture, masquables)</span>
     </div>
 </section>
 
@@ -58,10 +58,10 @@
 </div>
 
 <nav class="onglets-admin" aria-label="Filtrer les avis">
-    <a href="{{ url_for('liste_avis', vue='a_moderer') }}" {% if vue == 'a_moderer' %}aria-current="page"{% endif %}>À modérer <span>{{ compteurs.a_moderer }}</span></a>
+    <a href="{{ url_for('liste_avis', vue='tous') }}" {% if vue == 'tous' %}aria-current="page"{% endif %}>Tous <span>{{ compteurs.tous }}</span></a>
     <a href="{{ url_for('liste_avis', vue='publies') }}" {% if vue == 'publies' %}aria-current="page"{% endif %}>Publiés <span>{{ compteurs.publies }}</span></a>
     <a href="{{ url_for('liste_avis', vue='a_la_une') }}" {% if vue == 'a_la_une' %}aria-current="page"{% endif %}>À l'accueil <span>{{ compteurs.a_la_une }} / {{ max_accueil }}</span></a>
-    <a href="{{ url_for('liste_avis', vue='tous') }}" {% if vue == 'tous' %}aria-current="page"{% endif %}>Tous <span>{{ compteurs.tous }}</span></a>
+    <a href="{{ url_for('liste_avis', vue='a_moderer') }}" {% if vue == 'a_moderer' %}aria-current="page"{% endif %}>Masqués <span>{{ compteurs.a_moderer }}</span></a>
 </nav>
 
 <div class="grille-cartes-admin">
@@ -74,7 +74,7 @@
                 </div>
                 <span class="badges-avis">
                     {% if un_avis.a_la_une %}<span class="badge badge-accueil">{{ icone("etoile", 13) }} À l'accueil</span>{% endif %}
-                    <span class="badge {% if un_avis.publie %}statut-confirmee{% else %}statut-en_attente{% endif %}">{% if un_avis.publie %}Publié{% else %}À modérer{% endif %}</span>
+                    <span class="badge {% if un_avis.publie %}statut-confirmee{% else %}statut-en_attente{% endif %}">{% if un_avis.publie %}Publié{% else %}Masqué{% endif %}</span>
                 </span>
             </div>
             <p class="carte-admin-client">

@@ -116,3 +116,20 @@ def test_facture_vue_par_la_gestion(admin):
     jeton = requete("SELECT jeton_facture FROM commandes")[0]["jeton_facture"]
     html = admin.get(f"/facture/{jeton}").get_data(as_text=True)
     assert "Gestion des commandes" in html and "Envoyer au client" in html and "Retour au site" in html
+
+
+
+def test_livraison_gps_dans_la_gestion(admin):
+    admin.post("/commander", data={"quantite_1": "1", "nom_client": "Awa Diop", "telephone": "77 123 45 67",
+                                   "mode": "livraison", "adresse": "Villa 12", "zone": "",
+                                   "repere": "Près de la station Total", "latitude": "14.7241", "longitude": "-17.4921"})
+    id_commande = requete("SELECT id FROM commandes")[0]["id"]
+    admin.post(f"/admin/commandes/{id_commande}/livreur", data={"livreur_id": "2"})
+    for adresse in ("/admin/commandes", "/admin/livraisons"):
+        html = admin.get(adresse).get_data(as_text=True)
+        assert "Près de la station Total" in html
+        assert "google.com/maps/dir/?api=1&amp;destination=14.7241,-17.4921" in html
+    livraisons = admin.get("/admin/livraisons").get_data(as_text=True)
+    assert '"precise": true' in livraisons and "14.7241" in livraisons
+    # Message WhatsApp au livreur : client, repère et itinéraire
+    assert "Rep%C3%A8re%20%3A%20Pr%C3%A8s%20de%20la%20station%20Total" in livraisons

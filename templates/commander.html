@@ -88,7 +88,26 @@
                         </select>
                     </div>
                     <p class="zone-detectee" data-zone-detectee aria-live="polite"></p>
+
+                    {# Aider le livreur à trouver : un repère, et si possible la position exacte du téléphone #}
+                    <div class="champ champ-pleine-largeur">
+                        <label for="repere">Point de repère <span class="facultatif">(facultatif, très utile au livreur)</span></label>
+                        <input type="text" id="repere" name="repere" value="{{ formulaire.get('repere', '') }}" maxlength="255"
+                               placeholder="Ex. : près de la station Total, portail bleu, 2e étage">
+                    </div>
+                    <div class="localisation champ-pleine-largeur" data-localisation>
+                        <button type="button" class="bouton bouton-contour bouton-petit" data-localiser>
+                            {{ icone("lieu", 18) }} <span data-localiser-texte>Partager ma position</span>
+                        </button>
+                        <p class="localisation-etat" data-localisation-etat aria-live="polite">
+                            Le livreur arrive directement chez vous, sans avoir à appeler.
+                        </p>
+                        <input type="hidden" name="latitude" value="{{ formulaire.get('latitude', '') }}" data-latitude>
+                        <input type="hidden" name="longitude" value="{{ formulaire.get('longitude', '') }}" data-longitude>
+                    </div>
                 </div>
+                {# Centre de chaque zone : la zone la plus proche de la position partagée est choisie toute seule #}
+                <script id="centres-zones" type="application/json">{{ centres_zones|tojson }}</script>
                 {# Les mots qui permettent de reconnaître les zones, lus par site.js #}
                 <script id="mots-des-zones" type="application/json">{{ {"zones": mots_des_zones, "autre": autre_zone}|tojson }}</script>
             </div>

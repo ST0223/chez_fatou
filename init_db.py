@@ -59,6 +59,9 @@ curseur.execute("""
         mode VARCHAR(20) NOT NULL CHECK (mode IN ('emporter', 'livraison')),
         zone VARCHAR(60),
         adresse VARCHAR(255),
+        repere VARCHAR(255),                 -- point de repère donné par le client (« près de la station... »)
+        latitude DOUBLE PRECISION,           -- position GPS partagée par le téléphone (facultative)
+        longitude DOUBLE PRECISION,
         total INT NOT NULL,
         statut VARCHAR(20) NOT NULL DEFAULT 'nouvelle'
             CHECK (statut IN ('nouvelle', 'en_preparation', 'prete', 'livree')),

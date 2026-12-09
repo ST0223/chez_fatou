@@ -1,4 +1,5 @@
 import os
+import math
 import re
 import secrets
 import unicodedata
@@ -62,6 +63,8 @@ RESTAURANT = {
 
 # Position du restaurant sur la carte (latitude, longitude)
 POSITION_RESTAURANT = (14.6680, -17.4370)
+# Positions GPS acceptées pour une livraison : la région de Dakar (au-delà, on garde l'adresse et le repère seuls)
+REGION_LIVRAISON = {"lat": (14.55, 14.95), "lng": (-17.60, -17.10)}
 
 # Les zones de livraison : nom → (latitude, longitude) approximatives, pour la carte
 ZONES = {
@@ -232,6 +235,28 @@ def lien_whatsapp_facture(commande):
     )
     return f"https://wa.me/{numero_whatsapp(commande['telephone'])}?text={quote(message)}"
 
+@app.template_filter("lien_itineraire")
+def lien_itineraire(commande):
+    """Lien Google Maps : itinéraire jusqu'au client (position GPS), sinon recherche de l'adresse."""
+    if commande.get("latitude") is not None:
+        return f"https://www.google.com/maps/dir/?api=1&destination={commande['latitude']},{commande['longitude']}"
+    lieu = " ".join(filter(None, [commande.get("adresse"), commande.get("zone"), "Dakar"]))
+    return f"https://www.google.com/maps/search/?api=1&query={quote(lieu)}"
+
+@app.template_filter("lien_whatsapp_livreur")
+def lien_whatsapp_livreur(commande):
+    """Message WhatsApp prêt à envoyer au livreur : client, adresse, repère et itinéraire."""
+    lignes = [
+        f"Course {RESTAURANT['nom']} n°{commande['id']}",
+        f"Client : {commande['nom_client']} ({commande['telephone']})",
+        f"Adresse : {commande['adresse']} ({commande['zone'] or 'zone ?'})",
+    ]
+    if commande.get("repere"):
+        lignes.append(f"Repère : {commande['repere']}")
+    lignes.append(f"Itinéraire : {lien_itineraire(commande)}")
+    lignes.append(f"À encaisser : {format_fcfa(commande['total'])}" if not commande.get("payee") else "Déjà payée")
+    return f"https://wa.me/{numero_whatsapp(commande['livreur_telephone'])}?text={quote(chr(10).join(lignes))}"
+
 @app.context_processor
 def variables_communes():
     return {"restaurant": RESTAURANT, "annee": date.today().year, "aujourdhui": date.today(),
@@ -311,12 +336,14 @@ def enregistrer_commande(commande, lignes):
         # Le jeton secret de la facture : 32 caractères aléatoires, impossibles à deviner
         curseur.execute(
             """
-            INSERT INTO commandes (nom_client, telephone, mode, zone, adresse, total, paiement, jeton_facture)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+            INSERT INTO commandes (nom_client, telephone, mode, zone, adresse, repere, latitude, longitude,
+                                   total, paiement, jeton_facture)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (commande["nom_client"], commande["telephone"], commande["mode"], commande["zone"],
-             commande["adresse"], commande["total"], commande["paiement"], secrets.token_hex(16)),
+             commande["adresse"], commande["repere"], commande["latitude"], commande["longitude"],
+             commande["total"], commande["paiement"], secrets.token_hex(16)),
         )
         id_commande = curseur.fetchone()[0]
         # Le prix enregistré est le prix APRÈS promotion : c'est celui que le client paie
@@ -359,7 +386,8 @@ def lire_commandes(vue, limite=None):
     curseur = connexion.cursor(dictionary=True)
     # LEFT JOIN : on garde aussi les commandes SANS livreur (le livreur vaut alors NULL)
     curseur.execute(f"""
-        SELECT c.id, c.nom_client, c.telephone, c.mode, c.zone, c.adresse, c.total, c.statut, c.date_commande,
+        SELECT c.id, c.nom_client, c.telephone, c.mode, c.zone, c.adresse, c.repere, c.latitude, c.longitude,
+               c.total, c.statut, c.date_commande,
                c.paiement, c.payee, c.jeton_facture, c.livreur_id, lv.nom AS livreur_nom, lv.telephone AS livreur_telephone,
                l.nom_plat, l.quantite
         FROM commandes c
@@ -383,6 +411,9 @@ def lire_commandes(vue, limite=None):
                 "mode": ligne["mode"],
                 "zone": ligne["zone"],
                 "adresse": ligne["adresse"],
+                "repere": ligne["repere"],
+                "latitude": ligne["latitude"],
+                "longitude": ligne["longitude"],
                 "total": ligne["total"],
                 "statut": ligne["statut"],
                 "date_commande": ligne["date_commande"],
@@ -548,7 +579,7 @@ def lire_statistiques():
              WHERE mode = 'livraison' AND statut <> 'livree' AND livreur_id IS NULL) AS livraisons_a_assigner,
           (SELECT COUNT(*) FROM livreurs WHERE disponible = TRUE) AS livreurs_disponibles,
           (SELECT COUNT(*) FROM livreurs) AS livreurs_total,
-          (SELECT COUNT(*) FROM avis WHERE publie = FALSE) AS avis_a_moderer,
+          (SELECT COUNT(*) FROM avis WHERE date_avis >= CURRENT_DATE - 6) AS avis_semaine,
           (SELECT COALESCE(ROUND(AVG(note_plat) * 10), 0) FROM avis) AS note_moyenne_x10
     """)
     statistiques = {cle: int(valeur) for cle, valeur in curseur.fetchone().items()}
@@ -639,9 +670,11 @@ def enregistrer_avis(avis):
     curseur = connexion.cursor()
     curseur.execute(
         """
-        INSERT INTO avis (nom_client, telephone, zone, plat_id, nom_plat, note_plat, note_livraison, commentaire)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        INSERT INTO avis (nom_client, telephone, zone, plat_id, nom_plat, note_plat, note_livraison, commentaire, publie)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE)
         """,
+        # Publié tout de suite, sans relecture : la parole des clients, telle quelle.
+        # La gestion peut seulement masquer après coup un avis abusif.
         (avis["nom_client"], avis["telephone"], avis["zone"], avis["plat_id"], avis["nom_plat"],
          avis["note_plat"], avis["note_livraison"], avis["commentaire"]),
     )
@@ -864,6 +897,29 @@ def simplifier(texte):
     sans_accents = "".join(caractere for caractere in sans_accents if unicodedata.category(caractere) != "Mn")
     return " ".join(re.sub(r"[^a-z0-9]+", " ", sans_accents.lower()).split())
 
+def lire_position(formulaire):
+    """Latitude et longitude envoyées par le formulaire, ou (None, None) si absentes ou hors de Dakar."""
+    try:
+        latitude = float(formulaire.get("latitude", ""))
+        longitude = float(formulaire.get("longitude", ""))
+    except ValueError:
+        return None, None
+    if not (REGION_LIVRAISON["lat"][0] <= latitude <= REGION_LIVRAISON["lat"][1]
+            and REGION_LIVRAISON["lng"][0] <= longitude <= REGION_LIVRAISON["lng"][1]):
+        return None, None
+    return round(latitude, 6), round(longitude, 6)
+
+def distance_km(point_a, point_b):
+    """Distance « à vol d'oiseau » entre deux points GPS, en kilomètres."""
+    lat_a, lng_a, lat_b, lng_b = map(math.radians, (*point_a, *point_b))
+    h = math.sin((lat_b - lat_a) / 2) ** 2 + math.cos(lat_a) * math.cos(lat_b) * math.sin((lng_b - lng_a) / 2) ** 2
+    return 2 * 6371 * math.asin(math.sqrt(h))
+
+def zone_la_plus_proche(latitude, longitude, rayon_km=4):
+    """La zone de livraison dont le centre est le plus proche (à moins de 4 km), sinon « Autre zone »."""
+    distance, zone = min((distance_km((latitude, longitude), centre), zone) for zone, centre in ZONES.items())
+    return zone if distance <= rayon_km else AUTRE_ZONE
+
 def detecter_zone(adresse):
     """Cherche un quartier connu dans l'adresse. Renvoie la zone trouvée, ou « Autre zone »."""
     adresse = f" {simplifier(adresse)} "
@@ -923,10 +979,19 @@ def valider_commande(formulaire, plats):
     elif len(adresse) > 255:
         erreurs.append("L'adresse ne doit pas dépasser 255 caractères.")
 
-    # La zone : celle choisie par le client si elle est valable, sinon on la déduit de l'adresse
+    # Le point de repère (« près de la station Total, portail bleu ») : facultatif, mais précieux pour le livreur
+    repere = formulaire.get("repere", "").strip()
+    if len(repere) > 255:
+        erreurs.append("Le point de repère ne doit pas dépasser 255 caractères.")
+
+    # La position GPS partagée par le téléphone (facultative) : gardée seulement si elle est dans la région de Dakar
+    latitude, longitude = lire_position(formulaire)
+
+    # La zone : celle choisie par le client si elle est valable, sinon la plus proche de sa position GPS,
+    # sinon celle qu'on reconnaît dans l'adresse ou le repère
     zone = formulaire.get("zone", "")
     if zone not in ZONES and zone != AUTRE_ZONE:
-        zone = detecter_zone(adresse)
+        zone = zone_la_plus_proche(latitude, longitude) if latitude is not None else detecter_zone(f"{adresse} {repere}")
 
     # Le total est TOUJOURS calculé ici, avec les prix (promotions comprises) de la base
     commande = {
@@ -935,6 +1000,9 @@ def valider_commande(formulaire, plats):
         "mode": mode,
         "zone": zone if mode == "livraison" else None,
         "adresse": adresse if mode == "livraison" else None,
+        "repere": (repere or None) if mode == "livraison" else None,
+        "latitude": latitude if mode == "livraison" else None,
+        "longitude": longitude if mode == "livraison" else None,
         "paiement": paiement,
         "total": sum(ligne["plat"]["prix_final"] * ligne["quantite"] for ligne in lignes),
     }
@@ -1077,7 +1145,7 @@ def commander():
             formulaire = {f"quantite_{plat_choisi}": "1"}
 
     return render_template("commander.html", plats=plats, erreurs=erreurs, formulaire=formulaire, zones=ZONES,
-                           autre_zone=AUTRE_ZONE, mots_des_zones=MOTS_DES_ZONES)
+                           autre_zone=AUTRE_ZONE, mots_des_zones=MOTS_DES_ZONES, centres_zones=ZONES)
 
 @app.route("/commande/confirmation")
 def confirmation_commande():
@@ -1141,7 +1209,7 @@ def avis():
         erreurs, nouvel_avis = valider_avis(request.form, plats)
         if not erreurs:
             enregistrer_avis(nouvel_avis)
-            flash("Merci pour votre avis ! Il sera publié après relecture par notre équipe.")
+            flash("Merci pour votre avis ! Il est déjà en ligne.")
             return redirect(url_for("avis"))
     else:
         plat_choisi = request.args.get("plat", "")
@@ -1336,12 +1404,20 @@ def livraisons():
             "vehicule": livreur["vehicule"], "lat": latitude + 0.0025 * (numero % 3 - 1),
             "lng": longitude + 0.0025 * (numero % 2),
         })
-    points_clients = [
-        {"numero": commande["id"], "client": commande["nom_client"], "zone": commande["zone"],
-         "livreur": commande["livreur_nom"],
-         "lat": ZONES[commande["zone"]][0] - 0.002, "lng": ZONES[commande["zone"]][1] + 0.002}
-        for commande in a_livrer if commande["zone"] in ZONES
-    ]
+    # Position exacte si le client l'a partagée, sinon le centre de sa zone (légèrement décalé)
+    points_clients = []
+    for commande in a_livrer:
+        if commande["latitude"] is not None:
+            latitude, longitude, precise = commande["latitude"], commande["longitude"], True
+        elif commande["zone"] in ZONES:
+            latitude, longitude, precise = ZONES[commande["zone"]][0] - 0.002, ZONES[commande["zone"]][1] + 0.002, False
+        else:
+            continue
+        points_clients.append({
+            "numero": commande["id"], "client": commande["nom_client"], "zone": commande["zone"],
+            "livreur": commande["livreur_nom"], "repere": commande["repere"], "precise": precise,
+            "lat": latitude, "lng": longitude,
+        })
     carte = {"restaurant": {"lat": POSITION_RESTAURANT[0], "lng": POSITION_RESTAURANT[1]},
              "livreurs": points_livreurs, "clients": points_clients}
 
@@ -1370,9 +1446,9 @@ def modifier_livreur(id_livreur):
 @app.route("/admin/avis")
 @connexion_requise
 def liste_avis():
-    vue = request.args.get("vue", "a_moderer")
+    vue = request.args.get("vue", "tous")
     if vue not in VUES_AVIS:
-        vue = "a_moderer"
+        vue = "tous"
     return render_template(
         "admin/avis.html", avis=lire_avis(vue), vue=vue, compteurs=compter_avis(),
         statistiques=lire_statistiques_avis(), max_accueil=MAX_AVIS_ACCUEIL,

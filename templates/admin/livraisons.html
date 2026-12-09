@@ -45,7 +45,9 @@
                     <strong>n°{{ commande.id }} · {{ commande.nom_client }}</strong>
                     <span class="badge statut-{{ commande.statut }}">{{ statuts[commande.statut] }}</span>
                 </div>
-                <p class="discret petit">{{ icone("lieu", 14) }} <strong>{{ commande.zone or "Zone ?" }}</strong> · {{ commande.adresse }} · {{ commande.total|fcfa }}</p>
+                <p class="discret petit">{{ icone("lieu", 14) }} <strong>{{ commande.zone or "Zone ?" }}</strong> · {{ commande.adresse }} · {{ commande.total|fcfa }}
+                    {% if commande.repere %} · <em>{{ commande.repere }}</em>{% endif %}
+                    · <a class="lien-itineraire" href="{{ commande|lien_itineraire }}" target="_blank" rel="noopener">{{ icone("lieu", 14) }} {% if commande.latitude is not none %}Itinéraire GPS{% else %}Voir sur la carte{% endif %}</a></p>
                 {% include "admin/_choix_livreur.html" %}
             </article>
         {% else %}

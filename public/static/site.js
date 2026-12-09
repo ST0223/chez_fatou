@@ -183,6 +183,7 @@
             }
 
             let choixManuel = false;   // devient vrai si le client choisit lui-même dans la liste
+            let zoneParGps = false;    // devient vrai si la zone vient de la position partagée (plus fiable que l'adresse)
             choixZone.addEventListener("change", function () {
                 choixManuel = choixZone.value !== "";
                 messageZone.textContent = choixManuel ? "Zone choisie par vous : " + choixZone.value : "";
@@ -190,7 +191,7 @@
             });
 
             function majZone() {
-                if (choixManuel) return;
+                if (choixManuel || zoneParGps) return;
                 const adresse = champAdresse.value.trim();
                 if (adresse === "") {
                     choixZone.value = "";
@@ -209,6 +210,83 @@
             }
             champAdresse.addEventListener("input", majZone);
             if (choixZone.value === "") majZone();   // formulaire réaffiché après une erreur
+
+            // ----- Partager ma position : GPS du téléphone, avec l'accord du client -----
+            const blocPosition = formulaireCommande.querySelector("[data-localisation]");
+            const centres = JSON.parse((document.getElementById("centres-zones") || {}).textContent || "{}");
+            if (blocPosition) {
+                const bouton = blocPosition.querySelector("[data-localiser]");
+                const texteBouton = blocPosition.querySelector("[data-localiser-texte]");
+                const etat = blocPosition.querySelector("[data-localisation-etat]");
+                const champLat = blocPosition.querySelector("[data-latitude]");
+                const champLng = blocPosition.querySelector("[data-longitude]");
+
+                function distanceKm(a, b) {
+                    const rad = Math.PI / 180;
+                    const h = Math.sin((b[0] - a[0]) * rad / 2) ** 2
+                            + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin((b[1] - a[1]) * rad / 2) ** 2;
+                    return 2 * 6371 * Math.asin(Math.sqrt(h));
+                }
+                function zoneProche(lat, lng) {
+                    let meilleure = null, plusCourte = Infinity;
+                    Object.keys(centres).forEach(function (zone) {
+                        const d = distanceKm([lat, lng], centres[zone]);
+                        if (d < plusCourte) { plusCourte = d; meilleure = zone; }
+                    });
+                    return plusCourte <= 4 ? meilleure : reglages.autre;
+                }
+                function afficherEtat(classe, texte, lat, lng) {
+                    blocPosition.className = "localisation champ-pleine-largeur " + classe;
+                    etat.textContent = texte;
+                    if (lat !== undefined) {
+                        const lien = document.createElement("a");
+                        lien.href = "https://www.google.com/maps?q=" + lat + "," + lng;
+                        lien.target = "_blank"; lien.rel = "noopener";
+                        lien.textContent = "Vérifier sur la carte";
+                        etat.append(" · ", lien);
+                    }
+                }
+                function positionTrouvee(position) {
+                    const lat = Number(position.coords.latitude.toFixed(6));
+                    const lng = Number(position.coords.longitude.toFixed(6));
+                    champLat.value = lat; champLng.value = lng;
+                    texteBouton.textContent = "Position partagée ✓";
+                    bouton.disabled = false;
+                    const precision = Math.round(position.coords.accuracy);
+                    afficherEtat("ok", "📍 Position enregistrée (précision ± " + precision + " m).", lat, lng);
+                    if (!choixManuel) {
+                        const zone = zoneProche(lat, lng);
+                        if (zone !== reglages.autre) {
+                            zoneParGps = true;
+                            choixZone.value = zone;
+                            messageZone.textContent = "✓ Zone d'après votre position : " + zone;
+                            messageZone.className = "zone-detectee zone-trouvee";
+                        }
+                    }
+                }
+                function positionRefusee(erreur) {
+                    bouton.disabled = false;
+                    texteBouton.textContent = "Réessayer";
+                    afficherEtat("erreur", erreur.code === 1
+                        ? "Position refusée. Ce n'est pas grave : indiquez un point de repère, le livreur vous appellera au besoin."
+                        : "Position introuvable pour le moment. Indiquez un point de repère, ou réessayez dehors.");
+                }
+                if (!("geolocation" in navigator)) {
+                    bouton.hidden = true;
+                } else {
+                    bouton.addEventListener("click", function () {
+                        bouton.disabled = true;
+                        texteBouton.textContent = "Recherche de votre position…";
+                        navigator.geolocation.getCurrentPosition(positionTrouvee, positionRefusee,
+                            { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 });
+                    });
+                }
+                // Formulaire réaffiché après une erreur : la position déjà partagée est conservée
+                if (champLat.value && champLng.value) {
+                    texteBouton.textContent = "Position partagée ✓";
+                    afficherEtat("ok", "📍 Position enregistrée.", champLat.value, champLng.value);
+                }
+            }
         }
 
         // Le paiement : on n'affiche que l'explication du mode choisi
@@ -285,9 +363,11 @@
 
         donnees.clients.forEach(function (client) {
             L.circleMarker([client.lat, client.lng], {
-                radius: 7, color: "#ffffff", weight: 2, fillColor: "#b8412a", fillOpacity: 1,
-            }).bindPopup(bulle("Commande n°" + client.numero, [client.client + " · " + client.zone,
-                                                              "Livreur : " + (client.livreur || "à assigner")]))
+                radius: client.precise ? 8 : 7, color: client.precise ? "#14213d" : "#ffffff", weight: 2, fillColor: "#b8412a", fillOpacity: 1,
+            }).bindPopup(bulle("Commande n°" + client.numero, [client.client + " · " + (client.zone || "zone ?"),
+                                                              client.precise ? "📍 Position GPS du client" : "Position approximative (centre de la zone)",
+                                                              client.repere ? "Repère : " + client.repere : "",
+                                                              "Livreur : " + (client.livreur || "à assigner")].filter(Boolean)))
               .addTo(carte);
             points.push([client.lat, client.lng]);
         });
@@ -320,7 +400,8 @@
     if (dejaInstallee) document.documentElement.classList.add("app-installee");
 
     if (installer && !dejaInstallee && localStorage.getItem("fatou-installer-ferme") === null
-        && window.matchMedia("(max-width: 860px)").matches) {
+        && window.matchMedia("(max-width: 860px)").matches
+        && (location.pathname === "/" || location.pathname === "/menu")) {   // jamais au milieu d'une commande
         const boutonInstaller = installer.querySelector("[data-installer-bouton]");
         const estIphone = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
         let invitation = null;

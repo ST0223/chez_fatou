@@ -6,7 +6,8 @@
         <p>
             {{ icone("livraison", 16) }} <strong>{{ commande.livreur_nom }}</strong>
             <a class="mini-lien" href="tel:{{ commande.livreur_telephone }}">{{ icone("telephone", 14) }}</a>
-            <a class="mini-lien mini-lien-whatsapp" href="https://wa.me/{{ commande.livreur_telephone|replace(' ', '')|replace('+', '') }}" target="_blank" rel="noopener" aria-label="WhatsApp">{{ icone("whatsapp", 15) }}</a>
+            <a class="mini-lien mini-lien-whatsapp" href="{{ commande|lien_whatsapp_livreur }}" target="_blank" rel="noopener"
+               aria-label="Envoyer la course au livreur sur WhatsApp" title="Envoyer la course (adresse, repère, itinéraire)">{{ icone("whatsapp", 15) }}</a>
         </p>
     {% elif commande.statut != "livree" %}
         <p class="a-assigner">⚠️ Aucun livreur</p>

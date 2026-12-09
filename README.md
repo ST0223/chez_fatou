@@ -8,13 +8,16 @@ adresse, numéros, NINEA et livreurs sont inventés.
 En ligne : **https://restaurantflex.vercel.app** (espace de gestion : `/admin`).
 
 - **côté clients** : accueil (histoire, plats signatures, offres, avis choisis, infos pratiques), menu avec photos,
-  étoiles, promotions et recherche, commande en ligne avec facture, réservation de table, avis, contacts
+  étoiles, promotions et recherche, commande en ligne avec facture, réservation de table, contacts
   WhatsApp / Facebook / TikTok ;
+- **livraison facile à trouver** : le client peut donner un **point de repère** (« près de la station Total,
+  portail bleu ») et **partager sa position GPS** ; la zone est alors choisie toute seule ;
+- **avis libres** : publiés tout de suite, sans relecture (la gestion peut seulement masquer un avis abusif) ;
 - **sur téléphone** : une vraie allure d'application (barre d'onglets en bas, total de commande toujours visible),
   **installable** sur l'écran d'accueil d'Android et d'iPhone (voir plus bas) ;
 - **côté gestion** (`/admin`, protégé par mot de passe) : tableau de bord, suivi des commandes et des réservations
   avec **alertes** (son, bandeau, notifications), livraisons (carte de Dakar, 5 livreurs avec zones d'intervention
-  et position connue, attribution des courses), avis des clients (modération, **jusqu'à 5 avis mis à l'accueil**),
+  et position connue, attribution des courses), avis des clients (statistiques, masquage d'un avis abusif, **jusqu'à 5 avis mis à l'accueil**),
   gestion des plats (photo, note, promotion).
 
 Réalisé avec **Python**, **Flask**, **PostgreSQL** (Neon), HTML / CSS et un peu de JavaScript.
@@ -90,6 +93,19 @@ python app.py
 - Site client : http://127.0.0.1:5000/
 - Espace de gestion : http://127.0.0.1:5000/admin
 
+## Livraison : repère et position GPS
+
+Dans le formulaire de commande (mode livraison) :
+- **Point de repère** (facultatif) : texte libre ; un quartier connu écrit dedans sert aussi à trouver la zone ;
+- **Partager ma position** : le téléphone demande l'accord du client, puis envoie sa position.
+  La zone la plus proche (à moins de 4 km du centre d'une zone) est choisie toute seule.
+  Seules les positions dans la région de Dakar sont gardées (réglage `REGION_LIVRAISON` dans `app.py`).
+  Le partage de position ne marche qu'en HTTPS (en ligne) ou sur `127.0.0.1`.
+
+Dans la gestion : le repère s'affiche sur chaque livraison, avec un lien **Itinéraire GPS** (Google Maps).
+Sur la carte des livraisons, le point du client est à sa position exacte. Le bouton WhatsApp à côté du livreur
+lui envoie un message prêt : client, adresse, repère, itinéraire et montant à encaisser.
+
 ## Version téléphone et application
 
 Sur téléphone (écran de moins de 860 px), le site prend l'allure d'une application :
@@ -119,7 +135,7 @@ ou réservations. Si oui : un son, un bandeau en bas à droite et un compteur da
 
 ## Tests
 
-Les tests vérifient tout le site (pages, commande, facture, réservation, avis, gestion, photos, alertes, application)
+Les tests vérifient tout le site (pages, commande, livraison GPS, facture, réservation, avis, gestion, photos, alertes, application)
 sur une base PostgreSQL **de test**, jamais sur Neon.
 
 ```powershell

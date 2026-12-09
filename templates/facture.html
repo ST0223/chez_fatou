@@ -56,6 +56,7 @@
                 <p>Tél. {{ commande.telephone }}</p>
                 {% if commande.mode == "livraison" %}
                     <p>{{ commande.adresse }}</p>
+                    {% if commande.repere %}<p>Repère : {{ commande.repere }}</p>{% endif %}
                     <p>{{ commande.zone or "" }}{% if commande.zone %}, {% endif %}Dakar</p>
                 {% else %}
                     <p>À emporter</p>

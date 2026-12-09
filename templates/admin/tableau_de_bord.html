@@ -51,8 +51,8 @@
     </a>
     <a class="kpi apparition" style="--delai: .35s" href="{{ url_for('liste_avis') }}">
         <span class="kpi-haut"><span class="kpi-icone kpi-promo">{{ icone("etoile", 22) }}</span><span class="kpi-titre">Avis clients</span></span>
-        <span class="kpi-valeur">{{ statistiques.avis_a_moderer }}</span>
-        <span class="kpi-libelle">avis à modérer</span>
+        <span class="kpi-valeur">{{ statistiques.avis_semaine }}</span>
+        <span class="kpi-libelle">avis reçus ces 7 derniers jours</span>
     </a>
 </section>
 
@@ -114,7 +114,7 @@
             <article class="ligne-admin">
                 <div class="ligne-admin-texte">
                     <strong>n°{{ commande.id }} · {{ commande.nom_client }}</strong>
-                    <span>{{ icone("lieu", 13) }} {{ commande.zone or "Zone ?" }} · {{ commande.adresse }}</span>
+                    <span>{{ icone("lieu", 13) }} {{ commande.zone or "Zone ?" }} · {{ commande.adresse }}{% if commande.repere %} · {{ commande.repere }}{% endif %}</span>
                 </div>
                 <a class="bouton bouton-mini" href="{{ url_for('livraisons') }}">Assigner</a>
             </article>
@@ -136,7 +136,7 @@
                     <strong>{{ un_avis.nom_client }} · {{ un_avis.nom_plat }}</strong>
                     <span>{{ etoiles(un_avis.note_plat) }}{% if un_avis.note_livraison %} · livraison {{ etoiles(un_avis.note_livraison) }}{% endif %}</span>
                 </div>
-                {% if not un_avis.publie %}<span class="badge statut-en_attente">À modérer</span>{% endif %}
+                {% if not un_avis.publie %}<span class="badge statut-en_attente">Masqué</span>{% endif %}
             </article>
         {% else %}
             <p class="vide">{{ icone("etoile", 22) }} Pas encore d'avis.</p>

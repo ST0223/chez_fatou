@@ -78,13 +78,13 @@ def test_reservation_puis_creneau_plein(client):
     assert requete("SELECT SUM(personnes) AS n FROM reservations")[0]["n"] == application.CAPACITE_PAR_CRENEAU
 
 
-def test_avis_en_attente_de_moderation(client):
+def test_avis_publie_tout_de_suite_sans_relecture(client):
     reponse = client.post("/avis", data={"nom_client": "Ndeye Sarr", "telephone": "77 555 66 77", "zone": "Mermoz",
                                          "plat": "1", "note_plat": "5", "note_livraison": "4", "commentaire": "Délicieux"})
     assert reponse.status_code == 302
     avis = requete("SELECT * FROM avis")[0]
-    assert avis["publie"] is False and avis["a_la_une"] is False
-    assert "Délicieux" not in client.get("/avis").get_data(as_text=True)
+    assert avis["publie"] is True and avis["a_la_une"] is False
+    assert "Délicieux" in client.get("/avis").get_data(as_text=True)
 
 
 def test_avis_robot_ignore(client):
@@ -127,3 +127,36 @@ def test_application_installable(client):
 def test_commander_sans_onglets_mais_avec_barre_de_validation(client):
     html = client.get("/commander").get_data(as_text=True)
     assert 'class="barre-onglets"' not in html and 'class="barre-validation"' in html
+
+
+
+def test_livraison_avec_repere_et_position_gps(client):
+    # Position à Ouakam, adresse sans quartier reconnu : la zone vient du GPS
+    assert commander(client, adresse="Villa 12", zone="", repere="Près de la station Total, portail bleu",
+                     latitude="14.7241", longitude="-17.4921").status_code == 302
+    commande = requete("SELECT zone, repere, latitude, longitude FROM commandes")[0]
+    assert commande == {"zone": "Ouakam", "repere": "Près de la station Total, portail bleu",
+                        "latitude": 14.7241, "longitude": -17.4921}
+
+
+def test_position_hors_de_dakar_ignoree(client):
+    commander(client, latitude="48.8566", longitude="2.3522")      # Paris
+    commande = requete("SELECT zone, latitude, longitude FROM commandes")[0]
+    assert commande["latitude"] is None and commande["longitude"] is None
+    assert commande["zone"] == "Mermoz"                              # zone choisie dans le formulaire
+
+
+def test_zone_reconnue_dans_le_repere(client):
+    commander(client, adresse="Villa 12", zone="", repere="derrière le marché de Yoff")
+    assert requete("SELECT zone FROM commandes")[0]["zone"] == "Yoff"
+
+
+def test_emporter_ne_garde_ni_repere_ni_position(client):
+    commander(client, mode="emporter", paiement="especes", repere="x", latitude="14.72", longitude="-17.49")
+    assert requete("SELECT repere, latitude FROM commandes")[0] == {"repere": None, "latitude": None}
+
+
+def test_facture_affiche_le_repere(client):
+    commander(client, repere="Immeuble jaune")
+    jeton = requete("SELECT jeton_facture FROM commandes")[0]["jeton_facture"]
+    assert "Repère : Immeuble jaune" in client.get(f"/facture/{jeton}").get_data(as_text=True)
