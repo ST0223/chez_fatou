@@ -113,5 +113,7 @@ def ouvrir_connexion():
         database=(morceaux.path or "/").lstrip("/") or "postgres",
         ssl_context=contexte_ssl,
         timeout=15,
+        # Les heures enregistrées sont celles de Dakar (GMT toute l'année)
+        startup_params={"TimeZone": "GMT"},
     )
     return Connexion(connexion)

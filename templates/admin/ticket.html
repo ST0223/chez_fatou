@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="robots" content="noindex, nofollow">
+    <title>Ticket n°{{ commande.id }}</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/logo.svg') }}" type="image/svg+xml">
+    <style>
+        /* Ticket de caisse : papier de 80 mm, police lisible, noir uniquement */
+        @page { size: 80mm auto; margin: 3mm; }
+        * { box-sizing: border-box; }
+        body { width: 74mm; margin: 0 auto; font: 13px/1.35 "Courier New", monospace; color: #000; }
+        h1 { font-size: 20px; text-align: center; margin: 4px 0; }
+        .centre { text-align: center; }
+        .gros { font-size: 18px; font-weight: bold; }
+        hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+        table { width: 100%; border-collapse: collapse; }
+        td { padding: 2px 0; vertical-align: top; }
+        td.qte { width: 10mm; font-weight: bold; font-size: 16px; }
+        td.nombre { text-align: right; white-space: nowrap; }
+        .ligne-total td { font-weight: bold; font-size: 15px; border-top: 1px solid #000; padding-top: 4px; }
+        .bouton-imprimer { display: block; margin: 10px auto; padding: 8px 14px; font: inherit; }
+        @media print { .bouton-imprimer { display: none; } }
+    </style>
+</head>
+<body>
+    <button type="button" class="bouton-imprimer" onclick="window.print()">Imprimer</button>
+
+    <p class="centre"><strong>{{ restaurant.nom|upper }}</strong><br>{{ restaurant.telephone }}</p>
+    <hr>
+    <h1>COMMANDE N°{{ commande.id }}</h1>
+    <p class="centre">{{ commande.date_commande.strftime("%d/%m/%Y %H:%M") }}</p>
+    <p class="centre gros">{% if commande.mode == "livraison" %}LIVRAISON{% else %}À EMPORTER{% endif %}</p>
+    <hr>
+    <table>
+        {% for ligne in lignes %}
+            <tr><td class="qte">{{ ligne.quantite }}×</td><td>{{ ligne.nom_plat }}</td><td class="nombre">{{ (ligne.quantite * ligne.prix_unitaire)|fcfa }}</td></tr>
+        {% endfor %}
+        {% if commande.mode == "livraison" %}
+            <tr><td></td><td>Livraison</td><td class="nombre">{{ commande.frais_livraison|fcfa }}</td></tr>
+        {% endif %}
+        <tr class="ligne-total"><td></td><td>TOTAL</td><td class="nombre">{{ commande.total|fcfa }}</td></tr>
+    </table>
+    <hr>
+    <p><strong>{{ commande.nom_client }}</strong><br>{{ commande.telephone }}</p>
+    {% if commande.mode == "livraison" %}
+        <p>{{ commande.zone or "" }}<br>{{ commande.adresse }}{% if commande.repere %}<br>Repère : {{ commande.repere }}{% endif %}</p>
+    {% endif %}
+    <p>Paiement : {{ libelles_paiement[commande.paiement] }} · {% if commande.payee %}PAYÉE{% else %}À RÉGLER{% endif %}</p>
+    <hr>
+    <p class="centre">Merci et bon appétit !</p>
+    <script>window.addEventListener("load", function () { window.print(); });</script>
+</body>
+</html>

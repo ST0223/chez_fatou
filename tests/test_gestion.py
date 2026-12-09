@@ -9,7 +9,8 @@ from conftest import requete
 
 PAGES = ["/admin", "/admin/commandes", "/admin/commandes?vue=livrees", "/admin/livraisons", "/admin/avis",
          "/admin/avis?vue=a_la_une", "/admin/reservations", "/admin/reservations?vue=passees", "/admin/plats",
-         "/admin/plats/ajouter", "/admin/plats/1/modifier"]
+         "/admin/plats/ajouter", "/admin/plats/1/modifier", "/admin/cuisine", "/admin/statistiques",
+         "/admin/statistiques?jours=7", "/admin/statistiques?jours=90", "/admin/clients", "/admin/clients?q=awa"]
 
 
 @pytest.mark.parametrize("adresse", PAGES)
@@ -30,7 +31,8 @@ def test_mauvais_mot_de_passe(client):
 
 
 def test_suivi_d_une_commande(admin):
-    admin.post("/commander", data={"quantite_1": "1", "nom_client": "Awa Diop", "telephone": "77 123 45 67",
+    # 2 thiéboudiennes : au-dessus du minimum de livraison (3 000 FCFA)
+    admin.post("/commander", data={"quantite_1": "2", "nom_client": "Awa Diop", "telephone": "77 123 45 67",
                                    "mode": "livraison", "paiement": "a_determiner", "adresse": "Rue 10", "zone": "Mermoz"})
     id_commande = requete("SELECT id FROM commandes")[0]["id"]
     assert admin.post(f"/admin/commandes/{id_commande}/statut", data={"statut": "en_preparation"}).status_code == 302
@@ -120,7 +122,7 @@ def test_facture_vue_par_la_gestion(admin):
 
 
 def test_livraison_gps_dans_la_gestion(admin):
-    admin.post("/commander", data={"quantite_1": "1", "nom_client": "Awa Diop", "telephone": "77 123 45 67",
+    admin.post("/commander", data={"quantite_1": "2", "nom_client": "Awa Diop", "telephone": "77 123 45 67",
                                    "mode": "livraison", "adresse": "Villa 12", "zone": "",
                                    "repere": "Près de la station Total", "latitude": "14.7241", "longitude": "-17.4921"})
     id_commande = requete("SELECT id FROM commandes")[0]["id"]

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icone, etoiles, prix, photo, carte_plat, liens_contact, liste_horaires %}
+{% from "_macros.html" import icone, etoiles, prix, photo, carte_plat, liens_contact, liste_horaires, carte_avis, badge_ouverture %}
 
 {% block contenu %}
 
@@ -7,6 +7,12 @@
 <section class="hero">
     <div class="conteneur hero-grille">
         <div class="hero-texte">
+            {# Une commande passée il y a moins de 3 h sur ce téléphone : lien direct vers son suivi (site.js) #}
+            <p class="rappel-suivi entree" data-rappel-suivi hidden>
+                {{ icone("livraison", 18) }} Votre commande n°<span data-rappel-numero></span> est en cours ·
+                <a href="#">Suivre</a>
+            </p>
+            <p class="hero-etat entree">{{ badge_ouverture(etat_ouverture()) }}</p>
             <p class="surtitre entree">Cuisine sénégalaise · Dakar</p>
             <h1 class="entree" style="--delai: .1s">La <em>teranga</em><br>dans chaque assiette</h1>
             <p class="hero-intro entree" style="--delai: .2s">
@@ -148,20 +154,7 @@
         </div>
         <div class="grille-avis-accueil">
             {% for un_avis in avis_accueil %}
-                <article class="carte-avis apparition" style="--delai: {{ loop.index0 * 0.08 }}s">
-                    <div class="carte-avis-tete">
-                        <span class="avatar" aria-hidden="true">{{ un_avis.nom_client[:1]|upper }}</span>
-                        <div>
-                            <strong>{{ un_avis.nom_client }}</strong>
-                            <span class="discret petit">{{ un_avis.date_avis.strftime("%d/%m/%Y") }}{% if un_avis.zone %} · {{ un_avis.zone }}{% endif %}</span>
-                        </div>
-                    </div>
-                    <p class="carte-avis-notes">
-                        <span>{{ un_avis.nom_plat }} {{ etoiles(un_avis.note_plat, avec_chiffre=False) }}</span>
-                        {% if un_avis.note_livraison %}<span>Livraison {{ etoiles(un_avis.note_livraison, avec_chiffre=False) }}</span>{% endif %}
-                    </p>
-                    {% if un_avis.commentaire %}<p class="carte-avis-texte">« {{ un_avis.commentaire }} »</p>{% endif %}
-                </article>
+                {{ carte_avis(un_avis, loop.index0 * 0.08) }}
             {% endfor %}
         </div>
         <p class="centre apparition">

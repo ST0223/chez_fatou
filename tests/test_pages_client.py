@@ -37,8 +37,8 @@ def commander(client, **modifs):
 def test_commande_enregistree_au_prix_apres_promotion(client):
     assert commander(client).status_code == 302
     commande = requete("SELECT * FROM commandes")[0]
-    # Thiéboudienne 2500 × 2 + Yassa 2000 − 10 % = 5000 + 1800
-    assert commande["total"] == 6800
+    # Thiéboudienne 2500 × 2 + Yassa 2000 − 10 % = 5000 + 1800, + 1000 de livraison à Mermoz
+    assert commande["total"] == 7800 and commande["frais_livraison"] == 1000
     assert commande["statut"] == "nouvelle" and commande["mode"] == "livraison"
     lignes = requete("SELECT nom_plat, prix_unitaire, quantite FROM lignes_commande ORDER BY id")
     assert [(l["nom_plat"], l["prix_unitaire"], l["quantite"]) for l in lignes] == [

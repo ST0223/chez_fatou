@@ -6,19 +6,32 @@
 {% block contenu %}
 <section class="section">
     <div class="conteneur conteneur-etroit">
-        <div class="carte-confirmation apparition">
+        <div class="carte-confirmation apparition" data-memoriser-suivi="{{ url_for('suivi_commande', jeton=commande.jeton_facture) }}"
+             data-numero="{{ commande.id }}">
             <span class="coche-animee" aria-hidden="true">{{ icone("check", 40) }}</span>
             <h1>Merci {{ commande.nom_client }} !</h1>
             <p class="confirmation-intro">
                 Votre commande <strong>n°{{ commande.id }}</strong> est bien enregistrée.<br>
                 Nous vous contacterons au <strong>{{ commande.telephone }}</strong>.
             </p>
+            {% if etat.ouvert %}
+                <p class="delai-confirmation">{{ icone("horloge", 18) }}
+                    {% if commande.mode == "livraison" %}Livraison estimée dans <strong>{{ delai[0] }}–{{ delai[1] }} min</strong>
+                    {% else %}Prête dans <strong>{{ delai[0] }}–{{ delai[1] }} min</strong>{% endif %}</p>
+            {% else %}
+                <p class="delai-confirmation">{{ icone("horloge", 18) }} Nous sommes fermés : votre commande sera préparée
+                    <strong>{{ etat.reouverture }}</strong>, dès l'ouverture.</p>
+            {% endif %}
 
             <ul class="recap-lignes recap-lignes-confirmation">
                 {% for ligne in lignes %}
                     <li><span>{{ ligne.quantite }} × {{ ligne.nom_plat }}</span><span>{{ (ligne.quantite * ligne.prix_unitaire)|fcfa }}</span></li>
                 {% endfor %}
             </ul>
+            {% if commande.mode == "livraison" %}
+                <p class="recap-ligne-frais"><span>Livraison ({{ commande.zone }})</span>
+                    <span>{% if commande.frais_livraison %}{{ commande.frais_livraison|fcfa }}{% else %}Offerte{% endif %}</span></p>
+            {% endif %}
             <p class="recap-total"><span>Total</span><strong>{{ commande.total|fcfa }}</strong></p>
 
             <p class="confirmation-mode">
@@ -46,10 +59,10 @@
             </div>
 
             <div class="hero-actions hero-actions-centre">
-                <a class="bouton" href="{{ url_for('facture', jeton=commande.jeton_facture) }}">{{ icone("sac", 18) }} Voir ma facture</a>
-                <a class="bouton bouton-contour" href="{{ url_for('accueil') }}">Retour à l'accueil</a>
+                <a class="bouton" href="{{ url_for('suivi_commande', jeton=commande.jeton_facture) }}">{{ icone("horloge", 18) }} Suivre ma commande</a>
+                <a class="bouton bouton-contour" href="{{ url_for('facture', jeton=commande.jeton_facture) }}">{{ icone("sac", 18) }} Ma facture</a>
             </div>
-            <p class="discret petit">Gardez le lien de la facture : il est personnel et vous permet de la retrouver à tout moment.</p>
+            <p class="discret petit">Le suivi et la facture sont personnels : gardez ces liens, ils vous permettent de les retrouver à tout moment.</p>
         </div>
     </div>
 </section>

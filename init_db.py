@@ -1,5 +1,5 @@
 from db import connecter
-from donnees_depart import LIVREURS
+from donnees_depart import LIVREURS, PLATS, BOISSONS_ET_DESSERTS
 
 # ATTENTION : ce script remet à zéro les plats, les photos, les livreurs, les commandes, les réservations ET les avis.
 # Le compte de gestion (table utilisateurs) est conservé.
@@ -9,6 +9,7 @@ connexion = connecter()
 curseur = connexion.cursor()
 
 # On supprime d'abord les tables qui pointent vers les autres
+curseur.execute("DROP TABLE IF EXISTS reglages")
 curseur.execute("DROP TABLE IF EXISTS avis")
 curseur.execute("DROP TABLE IF EXISTS reservations")
 curseur.execute("DROP TABLE IF EXISTS lignes_commande")
@@ -35,7 +36,10 @@ curseur.execute("""
         description VARCHAR(255) NOT NULL DEFAULT '',
         image VARCHAR(255),
         note DECIMAL(2,1) NOT NULL DEFAULT 4.0,
-        remise INT NOT NULL DEFAULT 0
+        remise INT NOT NULL DEFAULT 0,
+        categorie VARCHAR(20) NOT NULL DEFAULT 'plat' CHECK (categorie IN ('plat', 'boisson', 'dessert')),
+        disponible BOOLEAN NOT NULL DEFAULT TRUE,      -- FALSE = « épuisé aujourd'hui »
+        plat_du_jour BOOLEAN NOT NULL DEFAULT FALSE    -- un seul à la fois, mis en avant sur le menu
     )
 """)
 
@@ -47,7 +51,8 @@ curseur.execute("""
         vehicule VARCHAR(40) NOT NULL,
         zones VARCHAR(255) NOT NULL,
         position VARCHAR(60) NOT NULL,
-        disponible BOOLEAN NOT NULL DEFAULT TRUE
+        disponible BOOLEAN NOT NULL DEFAULT TRUE,
+        jeton CHAR(32) NOT NULL UNIQUE DEFAULT md5(random()::text)   -- lien secret de sa page « mes courses »
     )
 """)
 
@@ -62,7 +67,8 @@ curseur.execute("""
         repere VARCHAR(255),                 -- point de repère donné par le client (« près de la station... »)
         latitude DOUBLE PRECISION,           -- position GPS partagée par le téléphone (facultative)
         longitude DOUBLE PRECISION,
-        total INT NOT NULL,
+        total INT NOT NULL,                  -- plats + frais de livraison : ce que le client paie
+        frais_livraison INT NOT NULL DEFAULT 0,
         statut VARCHAR(20) NOT NULL DEFAULT 'nouvelle'
             CHECK (statut IN ('nouvelle', 'en_preparation', 'prete', 'livree')),
         paiement VARCHAR(20) NOT NULL DEFAULT 'a_determiner'
@@ -117,8 +123,20 @@ curseur.execute("""
         commentaire VARCHAR(500) NOT NULL DEFAULT '',
         publie BOOLEAN NOT NULL DEFAULT FALSE,
         a_la_une BOOLEAN NOT NULL DEFAULT FALSE,    -- affiché sur la page d'accueil (5 au maximum)
+        commande_id INT,                            -- avis laissé depuis le suivi d'une commande : « commande vérifiée »
+        reponse VARCHAR(500),                       -- la réponse du restaurant, affichée sous l'avis
+        date_reponse TIMESTAMP,
         date_avis TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        FOREIGN KEY (plat_id) REFERENCES plats(id) ON DELETE SET NULL
+        FOREIGN KEY (plat_id) REFERENCES plats(id) ON DELETE SET NULL,
+        FOREIGN KEY (commande_id) REFERENCES commandes(id) ON DELETE SET NULL
+    )
+""")
+
+# Réglages modifiables depuis la gestion (ex. : commandes en pause jusqu'à telle heure)
+curseur.execute("""
+    CREATE TABLE reglages (
+        cle VARCHAR(50) PRIMARY KEY,
+        valeur VARCHAR(255) NOT NULL
     )
 """)
 
@@ -131,21 +149,8 @@ curseur.execute("""
 """)
 
 curseur.executemany(
-    "INSERT INTO plats (nom, prix, description, image, note, remise) VALUES (%s, %s, %s, %s, %s, %s)",
-    [
-        ("Thiéboudienne", 2500,
-         "Le plat national : riz rouge parfumé, poisson farci au persil, légumes fondants et sauce tomate.",
-         None, 4.9, 0),
-        ("Yassa poulet", 2000,
-         "Poulet mariné au citron et à la moutarde, confit d'oignons, olives et piment doux.",
-         None, 4.7, 10),
-        ("Mafé", 2000,
-         "Viande mijotée dans une sauce onctueuse à la pâte d'arachide, servie avec du riz blanc.",
-         None, 4.6, 0),
-        ("Thiou boulettes", 1500,
-         "Boulettes de poisson dans une sauce tomate aux légumes, servies avec du riz.",
-         None, 4.4, 20),
-    ],
+    "INSERT INTO plats (nom, prix, description, image, note, remise, categorie) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+    PLATS + BOISSONS_ET_DESSERTS,
 )
 
 curseur.executemany(

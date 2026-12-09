@@ -29,7 +29,7 @@
             </div>
 
             <p class="carte-admin-client">
-                {{ icone("personnes", 16) }} {{ commande.nom_client }}
+                {{ icone("personnes", 16) }} <a href="{{ url_for('fiche_client', numero=commande.telephone|numero_client) }}">{{ commande.nom_client }}</a>
                 · <a href="tel:{{ commande.telephone }}">{{ commande.telephone }}</a>
             </p>
             <p class="carte-admin-mode">
@@ -77,11 +77,15 @@
 
             <p class="liens-facture">
                 <a href="{{ url_for('facture', jeton=commande.jeton_facture) }}" target="_blank" rel="noopener">{{ icone("sac", 15) }} Facture {{ commande|numero_facture }}</a>
-                <a class="lien-whatsapp" href="{{ commande|lien_whatsapp_facture }}" target="_blank" rel="noopener">{{ icone("whatsapp", 15) }} Envoyer par WhatsApp</a>
+                <a class="lien-whatsapp" href="{{ commande|lien_whatsapp_facture }}" target="_blank" rel="noopener">{{ icone("whatsapp", 15) }} Envoyer la facture</a>
+            </p>
+            <p class="liens-facture">
+                <a class="lien-whatsapp" href="{{ commande|lien_whatsapp_statut }}" target="_blank" rel="noopener">{{ icone("whatsapp", 15) }} Prévenir : « {{ statuts[commande.statut] }} »</a>
+                <a href="{{ url_for('ticket_cuisine', id_commande=commande.id) }}" target="_blank" rel="noopener">{{ icone("imprimer", 15) }} Ticket</a>
             </p>
 
             <div class="carte-admin-pied">
-                <strong class="carte-admin-total">{{ commande.total|fcfa }}</strong>
+                <strong class="carte-admin-total">{{ commande.total|fcfa }}{% if commande.frais_livraison %}<small class="discret"> dont livraison {{ commande.frais_livraison|fcfa }}</small>{% endif %}</strong>
                 <div class="actions-statut">
                     {% if commande.statut in etape_suivante %}
                         {% set suivant, libelle = etape_suivante[commande.statut] %}

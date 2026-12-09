@@ -1,0 +1,116 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone %}
+
+{% block titre %}Statistiques{% endblock %}
+
+{# Histogramme en colonnes (une seule série : pas de légende, le titre dit ce qui est tracé).
+   Chaque colonne : infobulle au survol ou au clavier ; seule la plus haute porte son chiffre. #}
+{% macro colonnes(points, libelle, valeur, unite, etiquette_tous=1) -%}
+{% set maximum = points|map(attribute=valeur)|max if points else 0 %}
+<div class="histo" role="img" aria-label="Graphique en colonnes : le détail est dans le tableau sous le graphique">
+    {% for point in points %}
+        {% set v = point[valeur]|int %}
+        <div class="histo-colonne" tabindex="0">
+            <span class="histo-barre" style="--hauteur: {{ (100 * v / maximum) if maximum else 0 }}%">
+                {% if v == maximum and v > 0 %}<span class="histo-pic">{{ v|fcfa if unite == "fcfa" else v }}</span>{% endif %}
+            </span>
+            <span class="histo-bulle"><strong>{{ v|fcfa if unite == "fcfa" else v ~ " " ~ unite }}</strong>{{ point[libelle] }}</span>
+            <span class="histo-axe">{% if loop.index0 % etiquette_tous == 0 or loop.last %}{{ point[libelle] }}{% endif %}</span>
+        </div>
+    {% endfor %}
+</div>
+{%- endmacro %}
+
+{# Barres horizontales (classements) : nom à gauche, valeur au bout de la barre #}
+{% macro barres(lignes, libelle, valeur, unite, detail=None) -%}
+{% set maximum = lignes|map(attribute=valeur)|max if lignes else 0 %}
+<ul class="barres-h">
+    {% for ligne in lignes %}
+        {% set v = ligne[valeur]|int %}
+        <li tabindex="0" title="{{ ligne[libelle] }} : {{ v|fcfa if unite == 'fcfa' else v ~ ' ' ~ unite }}{% if detail %} · {{ ligne[detail]|int|fcfa }}{% endif %}">
+            <span class="barres-h-nom">{{ ligne[libelle] }}</span>
+            <span class="barres-h-piste"><span class="barres-h-barre" style="--largeur: {{ (100 * v / maximum) if maximum else 0 }}%"></span>
+                <span class="barres-h-valeur">{{ v|fcfa if unite == "fcfa" else v }}</span></span>
+        </li>
+    {% else %}
+        <li class="vide">Pas encore de données.</li>
+    {% endfor %}
+</ul>
+{%- endmacro %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <p class="surtitre">Ventes</p>
+        <h1>Statistiques</h1>
+    </div>
+    <nav class="onglets-admin onglets-compacts" aria-label="Période">
+        {% for n in (7, 30, 90) %}
+            <a href="{{ url_for('statistiques', jours=n) }}" {% if stats.jours == n %}aria-current="page"{% endif %}>{{ n }} jours</a>
+        {% endfor %}
+    </nav>
+</div>
+
+<section class="grille-kpi">
+    <div class="kpi">
+        <span class="kpi-haut"><span class="kpi-icone kpi-or">{{ icone("argent", 22) }}</span><span class="kpi-titre">Chiffre d'affaires</span></span>
+        <span class="kpi-valeur">{{ stats.recette|fcfa }}</span>
+        <span class="kpi-libelle">sur les {{ stats.jours }} derniers jours</span>
+    </div>
+    <div class="kpi">
+        <span class="kpi-haut"><span class="kpi-icone kpi-nuit">{{ icone("sac", 22) }}</span><span class="kpi-titre">Commandes</span></span>
+        <span class="kpi-valeur">{{ stats.commandes }}</span>
+        <span class="kpi-libelle">panier moyen {{ stats.panier_moyen|fcfa }}</span>
+    </div>
+    <div class="kpi">
+        <span class="kpi-haut"><span class="kpi-icone kpi-vert">{{ icone("personnes", 22) }}</span><span class="kpi-titre">Clients</span></span>
+        <span class="kpi-valeur">{{ stats.clients }}</span>
+        <span class="kpi-libelle">numéros différents</span>
+    </div>
+    <div class="kpi">
+        <span class="kpi-haut"><span class="kpi-icone kpi-promo">{{ icone("livraison", 22) }}</span><span class="kpi-titre">Livraison</span></span>
+        <span class="kpi-valeur">{{ stats.part_livraison }} %</span>
+        <span class="kpi-libelle">des commandes</span>
+    </div>
+</section>
+
+<div class="grille-stats">
+    <section class="panneau stat-large">
+        <h2>Chiffre d'affaires par jour <span class="discret petit">FCFA, {{ stats.jours }} derniers jours</span></h2>
+        {% set jours_affiches = [] %}
+        {% for ligne in stats.par_jour %}{% set _ = jours_affiches.append({"jour": ligne.jour.strftime("%d/%m"), "recette": ligne.recette, "commandes": ligne.commandes}) %}{% endfor %}
+        {{ colonnes(jours_affiches, "jour", "recette", "fcfa", etiquette_tous=(1 if stats.jours == 7 else 5 if stats.jours == 30 else 15)) }}
+        <details class="table-donnees">
+            <summary>Voir le tableau</summary>
+            <table>
+                <thead><tr><th>Jour</th><th class="nombre">Commandes</th><th class="nombre">Chiffre d'affaires</th></tr></thead>
+                <tbody>{% for ligne in stats.par_jour|reverse %}<tr><td>{{ ligne.jour|date_fr }}</td><td class="nombre">{{ ligne.commandes }}</td><td class="nombre">{{ ligne.recette|int|fcfa }}</td></tr>{% endfor %}</tbody>
+            </table>
+        </details>
+    </section>
+
+    <section class="panneau">
+        <h2>Par semaine <span class="discret petit">FCFA, semaines commençant le lundi indiqué</span></h2>
+        {% set semaines = [] %}
+        {% for ligne in stats.par_semaine %}{% set _ = semaines.append({"semaine": ligne.semaine.strftime("%d/%m"), "recette": ligne.recette}) %}{% endfor %}
+        {{ colonnes(semaines, "semaine", "recette", "fcfa") }}
+    </section>
+
+    <section class="panneau">
+        <h2>Heures de pointe <span class="discret petit">commandes passées, par heure</span></h2>
+        {% set heures = [] %}
+        {% for ligne in stats.par_heure %}{% set _ = heures.append({"heure": ligne.heure ~ "h", "commandes": ligne.commandes}) %}{% endfor %}
+        {{ colonnes(heures, "heure", "commandes", "commandes", etiquette_tous=2) }}
+    </section>
+
+    <section class="panneau">
+        <h2>Plats les plus vendus <span class="discret petit">quantités</span></h2>
+        {{ barres(stats.top_plats, "nom_plat", "quantite", "vendus", detail="montant") }}
+    </section>
+
+    <section class="panneau">
+        <h2>Livraisons par quartier <span class="discret petit">commandes</span></h2>
+        {{ barres(stats.par_zone, "zone", "commandes", "commandes", detail="recette") }}
+    </section>
+</div>
+{% endblock %}

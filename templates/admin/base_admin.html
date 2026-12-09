@@ -28,11 +28,14 @@
 
         <nav class="admin-nav" aria-label="Gestion">
             <a href="{{ url_for('tableau_de_bord') }}" {% if page == 'tableau_de_bord' %}aria-current="page"{% endif %}>{{ icone("tableau", 20) }} Tableau de bord</a>
+            <a href="{{ url_for('cuisine') }}" {% if page == 'cuisine' %}aria-current="page"{% endif %}>{{ icone("feu", 20) }} Cuisine</a>
             <a href="{{ url_for('liste_commandes') }}" {% if page == 'liste_commandes' %}aria-current="page"{% endif %}>{{ icone("sac", 20) }} Commandes</a>
             <a href="{{ url_for('livraisons') }}" {% if page == 'livraisons' %}aria-current="page"{% endif %}>{{ icone("livraison", 20) }} Livraisons</a>
             <a href="{{ url_for('liste_reservations') }}" {% if page == 'liste_reservations' %}aria-current="page"{% endif %}>{{ icone("calendrier", 20) }} Réservations</a>
             <a href="{{ url_for('liste_avis') }}" {% if page == 'liste_avis' %}aria-current="page"{% endif %}>{{ icone("etoile", 20) }} Avis</a>
             <a href="{{ url_for('gestion_plats') }}" {% if page in ('gestion_plats', 'ajouter_plat', 'modifier_plat', 'supprimer_plat') %}aria-current="page"{% endif %}>{{ icone("plat", 20) }} Plats</a>
+            <a href="{{ url_for('clients') }}" {% if page in ('clients', 'fiche_client') %}aria-current="page"{% endif %}>{{ icone("personnes", 20) }} Clients</a>
+            <a href="{{ url_for('statistiques') }}" {% if page == 'statistiques' %}aria-current="page"{% endif %}>{{ icone("graphique", 20) }} Statistiques</a>
         </nav>
 
         <div class="admin-bas">

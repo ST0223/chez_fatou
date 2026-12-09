@@ -75,6 +75,11 @@
                 <a href="tel:{{ livreur.telephone|replace(' ', '') }}">{{ icone("telephone", 15) }} {{ livreur.telephone }}</a>
                 <a class="mini-lien mini-lien-whatsapp" href="https://wa.me/{{ livreur.telephone|replace(' ', '')|replace('+', '') }}" target="_blank" rel="noopener" aria-label="WhatsApp de {{ livreur.nom }}">{{ icone("whatsapp", 15) }}</a>
             </p>
+            {# Sa page « mes courses » sur son téléphone : lien secret, à lui envoyer une fois #}
+            <p class="lien-page-livreur">
+                <a href="{{ url_for('page_livreur', jeton=livreur.jeton) }}" target="_blank" rel="noopener">{{ icone("oeil", 14) }} Sa page de courses</a>
+                <a class="lien-whatsapp" href="{{ livreur|lien_whatsapp_page_livreur }}" target="_blank" rel="noopener">{{ icone("whatsapp", 14) }} Lui envoyer le lien</a>
+            </p>
 
             <p class="etiquette-titre">Zones d'intervention</p>
             <ul class="puces-zones">

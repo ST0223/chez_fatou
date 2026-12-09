@@ -86,6 +86,14 @@
             <tfoot>
                 {# Même découpage que les lignes (2 + 1 + 1 colonnes) : sur téléphone, la colonne
                    « prix unitaire » est masquée et le libellé passe dans la première cellule #}
+                {% if commande.mode == "livraison" %}
+                    {% set libelle_frais = "Livraison" ~ (" (" ~ commande.zone ~ ")" if commande.zone else "") %}
+                    <tr class="facture-frais">
+                        <td colspan="2" class="facture-total-libelle-mobile"><span>{{ libelle_frais }}</span></td>
+                        <td class="facture-total-libelle">{{ libelle_frais }}</td>
+                        <td class="nombre">{% if commande.frais_livraison %}{{ commande.frais_livraison|fcfa }}{% else %}Offerte{% endif %}</td>
+                    </tr>
+                {% endif %}
                 <tr class="facture-total">
                     <td colspan="2" class="facture-total-libelle-mobile"><span>Total à payer</span></td>
                     <td class="facture-total-libelle">Total à payer</td>

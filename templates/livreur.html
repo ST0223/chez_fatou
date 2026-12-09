@@ -1,0 +1,86 @@
+{% from "_macros.html" import icone %}
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <meta name="theme-color" content="#14213d">
+    {# Rafraîchie toute seule toutes les 60 s : une nouvelle course apparaît sans rien toucher #}
+    <meta http-equiv="refresh" content="60">
+    <title>Mes courses · {{ livreur.nom }}</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/logo.svg') }}" type="image/svg+xml">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='admin.css') }}">
+</head>
+<body class="page-livreur">
+    <header class="livreur-entete">
+        <img src="{{ url_for('static', filename='images/logo.svg') }}" alt="" width="40" height="40">
+        <div>
+            <strong>{{ livreur.nom }}</strong>
+            <span>{{ restaurant.nom }} · mes courses</span>
+        </div>
+    </header>
+
+    <main class="livreur-contenu">
+        {% for message in get_flashed_messages() %}<p class="message succes">{{ message }}</p>{% endfor %}
+
+        <p class="livreur-bilan">
+            <span><strong>{{ courses|length }}</strong> course{% if courses|length > 1 %}s{% endif %} en cours</span>
+            <span><strong>{{ bilan.livrees }}</strong> livrée{% if bilan.livrees > 1 %}s{% endif %} aujourd'hui</span>
+            <span><strong>{{ bilan.especes|fcfa }}</strong> en espèces à rendre</span>
+        </p>
+
+        {% for commande in courses %}
+            <article class="course">
+                <div class="course-entete">
+                    <strong>Course n°{{ commande.id }}</strong>
+                    <span class="badge statut-{{ commande.statut }}">{% if commande.statut == "prete" %}En route{% elif commande.statut == "en_preparation" %}En cuisine{% else %}Reçue{% endif %}</span>
+                </div>
+
+                <p class="course-client">{{ icone("personnes", 18) }} {{ commande.nom_client }}</p>
+                <p class="course-adresse">{{ icone("lieu", 18) }}
+                    <span><strong>{{ commande.zone or "Zone ?" }}</strong> · {{ commande.adresse }}
+                    {% if commande.repere %}<br><em>Repère : {{ commande.repere }}</em>{% endif %}</span>
+                </p>
+                <ul class="course-plats">
+                    {% for ligne in commande.lignes %}<li>{{ ligne.quantite }} × {{ ligne.nom_plat }}</li>{% endfor %}
+                </ul>
+
+                <div class="course-boutons">
+                    <a class="bouton" href="{{ commande|lien_itineraire }}" target="_blank" rel="noopener">{{ icone("carte", 18) }} Itinéraire</a>
+                    <a class="bouton bouton-contour" href="tel:{{ commande.telephone }}">{{ icone("telephone", 18) }} Appeler</a>
+                </div>
+
+                <p class="course-montant">
+                    {% if commande.payee %}<span class="badge statut-confirmee">Déjà payée</span>
+                    {% else %}À encaisser : <strong>{{ commande.total|fcfa }}</strong>{% endif %}
+                </p>
+
+                {% if commande.statut != "prete" %}
+                    <form method="post" action="{{ url_for('action_livreur', jeton=livreur.jeton, id_commande=commande.id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                        <input type="hidden" name="action" value="en_route">
+                        <button type="submit" class="bouton bouton-large bouton-contour">{{ icone("livraison", 18) }} J'ai la commande, je pars</button>
+                    </form>
+                {% endif %}
+                <form method="post" action="{{ url_for('action_livreur', jeton=livreur.jeton, id_commande=commande.id) }}" class="course-livree">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <input type="hidden" name="action" value="livree">
+                    {% if not commande.payee %}
+                        <fieldset class="choix-pastilles choix-pastilles-compact">
+                            <legend>Le client a payé en :</legend>
+                            {% for valeur, texte in modes_paiement.items() %}
+                                <label class="pastille-choix"><input type="radio" name="paiement" value="{{ valeur }}" required><span>{{ texte }}</span></label>
+                            {% endfor %}
+                        </fieldset>
+                    {% endif %}
+                    <button type="submit" class="bouton bouton-large">{{ icone("check", 18) }} Livrée{% if not commande.payee %} et encaissée{% endif %}</button>
+                </form>
+            </article>
+        {% else %}
+            <p class="vide vide-large">{{ icone("check", 26) }} Aucune course pour le moment. Cette page se met à jour toute seule.</p>
+        {% endfor %}
+    </main>
+</body>
+</html>

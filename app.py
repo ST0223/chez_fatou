@@ -4,7 +4,7 @@ import re
 import secrets
 import unicodedata
 from urllib.parse import quote
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time, timedelta, timezone
 from functools import wraps
 from flask import Flask, Response, jsonify, send_from_directory, render_template, request, redirect, url_for, flash, abort, session
 from flask_wtf.csrf import CSRFProtect, CSRFError
@@ -103,6 +103,36 @@ MOTS_DES_ZONES = {
     "Pikine": ["pikine", "thiaroye"],
     "Guédiawaye": ["guediawaye", "golf sud"],
 }
+
+# Frais de livraison par zone (FCFA), selon la distance au restaurant.
+# Affichés dès le menu et avant la validation : pas de mauvaise surprise au moment de payer.
+FRAIS_PAR_ZONE = {
+    "Plateau": 500, "Médina": 500,
+    "Fann – Point E": 1000, "Mermoz": 1000, "Sicap Liberté": 1000, "HLM": 1000,
+    "Ouakam": 1500, "Grand Yoff": 1500,
+    "Almadies": 2000, "Parcelles Assainies": 2000, "Yoff": 2000, "Pikine": 2000, "Guédiawaye": 2000,
+}
+FRAIS_AUTRE_ZONE = 2000
+MINIMUM_LIVRAISON = 3000          # montant minimum des plats pour être livré
+LIVRAISON_OFFERTE_DES = 15000     # à partir de ce montant de plats, la livraison est offerte
+
+# Les services (le restaurant est ouvert ces heures-là, les jours de JOURS_OUVERTS).
+# En dehors, une commande reste possible : elle est préparée dès l'ouverture.
+SERVICES = [(time(12, 0), time(15, 0)), (time(19, 0), time(23, 0))]
+DELAI_EMPORTER, DELAI_LIVRAISON = 25, 45      # minutes quand la cuisine est calme
+DUREE_PAUSE = timedelta(minutes=30)           # bouton « Pause » de la cuisine
+
+# Les rubriques de la carte (valeur en base → titre affiché), dans l'ordre du menu
+CATEGORIES = {"plat": "Plats", "boisson": "Boissons", "dessert": "Desserts"}
+
+# Le suivi vu par le client : les étapes de sa commande
+ETAPES_SUIVI = {
+    "emporter": [("nouvelle", "Reçue"), ("en_preparation", "En cuisine"), ("prete", "Prête à retirer"), ("livree", "Remise")],
+    "livraison": [("nouvelle", "Reçue"), ("en_preparation", "En cuisine"), ("prete", "En route"), ("livree", "Livrée")],
+}
+
+# Fidélité : un plat offert toutes les 10 commandes (affiché dans la fiche client)
+COMMANDES_POUR_CADEAU = 10
 
 # Les statuts possibles d'une commande, dans l'ordre (valeur en base → texte affiché)
 STATUTS = {
@@ -215,6 +245,7 @@ def numero_facture(commande):
     # Commande n°7 passée en 2026 → « F2026-00007 »
     return f"F{commande['date_commande'].year}-{commande['id']:05d}"
 
+@app.template_filter("numero_whatsapp")
 def numero_whatsapp(telephone):
     """« 77 123 45 67 » → « 221771234567 » : le format attendu par les liens wa.me."""
     chiffres = "".join(caractere for caractere in telephone if caractere.isdigit())
@@ -257,10 +288,130 @@ def lien_whatsapp_livreur(commande):
     lignes.append(f"À encaisser : {format_fcfa(commande['total'])}" if not commande.get("payee") else "Déjà payée")
     return f"https://wa.me/{numero_whatsapp(commande['livreur_telephone'])}?text={quote(chr(10).join(lignes))}"
 
+@app.template_filter("lien_whatsapp_statut")
+def lien_whatsapp_statut(commande):
+    """Message WhatsApp au client adapté à l'étape de sa commande, avec le lien de suivi."""
+    prenom = commande["nom_client"].split()[0] if commande["nom_client"].strip() else ""
+    suivi = url_for("suivi_commande", jeton=commande["jeton_facture"], _external=True)
+    numero = commande["id"]
+    statut = commande["statut"]
+    if statut == "nouvelle":
+        message = (f"Bonjour {prenom}, ici {RESTAURANT['nom']} ! Nous avons bien reçu votre commande n°{numero} "
+                   f"({format_fcfa(commande['total'])}). Suivez-la en direct : {suivi}")
+    elif statut == "en_preparation":
+        message = (f"Bonjour {prenom}, votre commande n°{numero} est en cuisine 🍲 "
+                   f"Suivez-la en direct : {suivi}")
+    elif statut == "prete" and commande["mode"] == "livraison":
+        livreur = commande.get("livreur_nom")
+        avec = f" avec {livreur} ({commande.get('livreur_telephone')})" if livreur else ""
+        message = f"Bonjour {prenom}, votre commande n°{numero} est en route{avec} 🛵 Suivi : {suivi}"
+    elif statut == "prete":
+        message = (f"Bonjour {prenom}, votre commande n°{numero} est prête ! Vous pouvez venir la retirer au "
+                   f"{RESTAURANT['adresse']}.")
+    else:
+        avis = url_for("avis", commande=commande["jeton_facture"], _external=True)
+        message = (f"Merci {prenom} pour votre commande n°{numero} ! Bon appétit 😊 "
+                   f"Votre avis nous aide beaucoup : {avis}")
+    return f"https://wa.me/{numero_whatsapp(commande['telephone'])}?text={quote(message)}"
+
 @app.context_processor
 def variables_communes():
     return {"restaurant": RESTAURANT, "annee": date.today().year, "aujourdhui": date.today(),
-            "modes_paiement": MODES_PAIEMENT, "libelles_paiement": LIBELLES_PAIEMENT}
+            "modes_paiement": MODES_PAIEMENT, "libelles_paiement": LIBELLES_PAIEMENT,
+            "categories": CATEGORIES, "etat_ouverture": etat_ouverture,
+            "frais_min": min(FRAIS_PAR_ZONE.values()), "frais_max": max(FRAIS_PAR_ZONE.values()),
+            "minimum_livraison": MINIMUM_LIVRAISON, "livraison_offerte_des": LIVRAISON_OFFERTE_DES}
+
+# ===== Heure, ouverture, délais, frais =====
+
+def maintenant():
+    """L'heure de Dakar (GMT toute l'année, sans heure d'été). Les tests peuvent la remplacer."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+def lire_reglage(cle):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT valeur FROM reglages WHERE cle = %s", (cle,))
+    ligne = curseur.fetchone()
+    connexion.close()
+    return ligne[0] if ligne else None
+
+def ecrire_reglage(cle, valeur):
+    """Enregistre un réglage (valeur None = l'effacer)."""
+    connexion = connecter()
+    curseur = connexion.cursor()
+    if valeur is None:
+        curseur.execute("DELETE FROM reglages WHERE cle = %s", (cle,))
+    else:
+        curseur.execute(
+            "INSERT INTO reglages (cle, valeur) VALUES (%s, %s) ON CONFLICT (cle) DO UPDATE SET valeur = EXCLUDED.valeur",
+            (cle, valeur),
+        )
+    connexion.commit()
+    connexion.close()
+
+def fin_de_pause():
+    """Heure de fin de la pause des commandes, ou None s'il n'y a pas de pause en cours."""
+    valeur = lire_reglage("pause_jusqua")
+    if valeur:
+        fin = datetime.fromisoformat(valeur)
+        if fin > maintenant():
+            return fin
+    return None
+
+def prochaine_ouverture(moment):
+    for decalage in range(8):
+        jour = moment.date() + timedelta(days=decalage)
+        if jour.weekday() not in JOURS_OUVERTS:
+            continue
+        for debut, _fin in SERVICES:
+            ouverture = datetime.combine(jour, debut)
+            if ouverture > moment:
+                return ouverture
+    return None
+
+def quand(moment, reference):
+    """« aujourd'hui à 19h00 », « demain à 12h00 » ou « mardi à 12h00 »."""
+    ecart = (moment.date() - reference.date()).days
+    jour = "aujourd'hui" if ecart == 0 else "demain" if ecart == 1 else NOMS_JOURS[moment.weekday()]
+    return f"{jour} à {moment.hour}h{moment.minute:02d}"
+
+def etat_ouverture():
+    """Ouvert / fermé / en pause, avec le texte du badge affiché aux clients."""
+    moment = maintenant()
+    fermeture = None
+    if moment.weekday() in JOURS_OUVERTS:
+        for debut, fin in SERVICES:
+            if debut <= moment.time() < fin:
+                fermeture = fin
+    pause = fin_de_pause()
+    reouverture = None if fermeture else prochaine_ouverture(moment)
+    if pause:
+        classe, texte = "pause", f"Commandes en pause jusqu'à {pause.hour}h{pause.minute:02d}"
+    elif fermeture:
+        classe, texte = "ouvert", f"Ouvert · jusqu'à {fermeture.hour}h{fermeture.minute:02d}"
+    else:
+        classe, texte = "ferme", f"Fermé · ouvre {quand(reouverture, moment)}" if reouverture else "Fermé"
+    return {"ouvert": fermeture is not None, "pause": pause, "classe": classe, "texte": texte,
+            "reouverture": quand(reouverture, moment) if reouverture else None}
+
+def compter_en_cuisine():
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT COUNT(*) FROM commandes WHERE statut IN ('nouvelle', 'en_preparation')")
+    nombre = int(curseur.fetchone()[0])
+    connexion.close()
+    return nombre
+
+def delai_estime(mode, en_cuisine):
+    """Délai annoncé au client, en minutes (fourchette) : 5 minutes de plus par tranche de 3 commandes en cuisine."""
+    minimum = (DELAI_LIVRAISON if mode == "livraison" else DELAI_EMPORTER) + 5 * (en_cuisine // 3)
+    return minimum, minimum + 15
+
+def frais_livraison(zone, sous_total):
+    if sous_total >= LIVRAISON_OFFERTE_DES:
+        return 0
+    return FRAIS_PAR_ZONE.get(zone, FRAIS_AUTRE_ZONE)
 
 # ===== Les plats : prix final et présentation =====
 
@@ -270,10 +421,14 @@ def prix_final(plat):
 
 def preparer_plat(plat):
     plat["note"] = float(plat["note"])
+    plat["disponible"] = bool(plat["disponible"])
     plat["prix_final"] = prix_final(plat)
     return plat
 
 # ===== Accès à la base de données =====
+
+# Ordre de la carte : les plats, puis les boissons, puis les desserts ; par nom dans chaque rubrique
+ORDRE_CARTE = "CASE categorie WHEN 'plat' THEN 0 WHEN 'boisson' THEN 1 ELSE 2 END, nom"
 
 def lire_plats(recherche=""):
     connexion = connecter()
@@ -282,11 +437,11 @@ def lire_plats(recherche=""):
         # On échappe % et _ : pour LIKE, ce sont des jokers
         motif = "%" + recherche.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         curseur.execute(
-            "SELECT * FROM plats WHERE nom ILIKE %s OR description ILIKE %s ORDER BY nom",
+            f"SELECT * FROM plats WHERE nom ILIKE %s OR description ILIKE %s ORDER BY {ORDRE_CARTE}",
             (motif, motif),
         )
     else:
-        curseur.execute("SELECT * FROM plats ORDER BY nom")
+        curseur.execute(f"SELECT * FROM plats ORDER BY {ORDRE_CARTE}")
     plats = [preparer_plat(plat) for plat in curseur.fetchall()]
     connexion.close()
     return plats
@@ -303,8 +458,8 @@ def enregistrer_plat(plat):
     connexion = connecter()
     curseur = connexion.cursor()
     curseur.execute(
-        "INSERT INTO plats (nom, description, prix, remise, note, image) VALUES (%s, %s, %s, %s, %s, %s)",
-        (plat["nom"], plat["description"], plat["prix"], plat["remise"], plat["note"], plat["image"]),
+        "INSERT INTO plats (nom, description, prix, remise, note, image, categorie) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (plat["nom"], plat["description"], plat["prix"], plat["remise"], plat["note"], plat["image"], plat["categorie"]),
     )
     connexion.commit()
     connexion.close()
@@ -314,13 +469,40 @@ def mettre_a_jour_plat(id_plat, plat):
     curseur = connexion.cursor()
     curseur.execute(
         """
-        UPDATE plats SET nom = %s, description = %s, prix = %s, remise = %s, note = %s, image = %s
+        UPDATE plats SET nom = %s, description = %s, prix = %s, remise = %s, note = %s, image = %s, categorie = %s
         WHERE id = %s
         """,
-        (plat["nom"], plat["description"], plat["prix"], plat["remise"], plat["note"], plat["image"], id_plat),
+        (plat["nom"], plat["description"], plat["prix"], plat["remise"], plat["note"], plat["image"],
+         plat["categorie"], id_plat),
     )
     connexion.commit()
     connexion.close()
+
+def basculer_disponible_en_base(id_plat):
+    """Épuisé ↔ disponible, en un clic. Renvoie le nouvel état, ou None si le plat n'existe pas."""
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("UPDATE plats SET disponible = NOT disponible WHERE id = %s RETURNING disponible", (id_plat,))
+    ligne = curseur.fetchone()
+    connexion.commit()
+    connexion.close()
+    return None if ligne is None else bool(ligne[0])
+
+def basculer_plat_du_jour_en_base(id_plat):
+    """Fait du plat LE plat du jour (un seul à la fois), ou le retire s'il l'était déjà."""
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("SELECT plat_du_jour FROM plats WHERE id = %s", (id_plat,))
+    ligne = curseur.fetchone()
+    if ligne is None:
+        connexion.close()
+        return None
+    curseur.execute("UPDATE plats SET plat_du_jour = FALSE WHERE plat_du_jour")
+    if not ligne[0]:
+        curseur.execute("UPDATE plats SET plat_du_jour = TRUE WHERE id = %s", (id_plat,))
+    connexion.commit()
+    connexion.close()
+    return not ligne[0]
 
 def effacer_plat(id_plat):
     connexion = connecter()
@@ -337,13 +519,13 @@ def enregistrer_commande(commande, lignes):
         curseur.execute(
             """
             INSERT INTO commandes (nom_client, telephone, mode, zone, adresse, repere, latitude, longitude,
-                                   total, paiement, jeton_facture)
-            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                                   total, frais_livraison, paiement, jeton_facture)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             RETURNING id
             """,
             (commande["nom_client"], commande["telephone"], commande["mode"], commande["zone"],
              commande["adresse"], commande["repere"], commande["latitude"], commande["longitude"],
-             commande["total"], commande["paiement"], secrets.token_hex(16)),
+             commande["total"], commande["frais_livraison"], commande["paiement"], secrets.token_hex(16)),
         )
         id_commande = curseur.fetchone()[0]
         # Le prix enregistré est le prix APRÈS promotion : c'est celui que le client paie
@@ -387,7 +569,7 @@ def lire_commandes(vue, limite=None):
     # LEFT JOIN : on garde aussi les commandes SANS livreur (le livreur vaut alors NULL)
     curseur.execute(f"""
         SELECT c.id, c.nom_client, c.telephone, c.mode, c.zone, c.adresse, c.repere, c.latitude, c.longitude,
-               c.total, c.statut, c.date_commande,
+               c.total, c.frais_livraison, c.statut, c.date_commande,
                c.paiement, c.payee, c.jeton_facture, c.livreur_id, lv.nom AS livreur_nom, lv.telephone AS livreur_telephone,
                l.nom_plat, l.quantite
         FROM commandes c
@@ -415,6 +597,7 @@ def lire_commandes(vue, limite=None):
                 "latitude": ligne["latitude"],
                 "longitude": ligne["longitude"],
                 "total": ligne["total"],
+                "frais_livraison": ligne["frais_livraison"],
                 "statut": ligne["statut"],
                 "date_commande": ligne["date_commande"],
                 "paiement": ligne["paiement"],
@@ -670,13 +853,14 @@ def enregistrer_avis(avis):
     curseur = connexion.cursor()
     curseur.execute(
         """
-        INSERT INTO avis (nom_client, telephone, zone, plat_id, nom_plat, note_plat, note_livraison, commentaire, publie)
-        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, TRUE)
+        INSERT INTO avis (nom_client, telephone, zone, plat_id, nom_plat, note_plat, note_livraison, commentaire,
+                          commande_id, publie)
+        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, TRUE)
         """,
         # Publié tout de suite, sans relecture : la parole des clients, telle quelle.
         # La gestion peut seulement masquer après coup un avis abusif.
         (avis["nom_client"], avis["telephone"], avis["zone"], avis["plat_id"], avis["nom_plat"],
-         avis["note_plat"], avis["note_livraison"], avis["commentaire"]),
+         avis["note_plat"], avis["note_livraison"], avis["commentaire"], avis["commande_id"]),
     )
     connexion.commit()
     connexion.close()
@@ -772,6 +956,194 @@ def moderer_avis_en_base(id_avis, action):
         return True
     finally:
         connexion.close()
+
+def repondre_avis_en_base(id_avis, reponse):
+    """Enregistre (ou efface, si vide) la réponse du restaurant sous un avis."""
+    connexion = connecter()
+    curseur = connexion.cursor()
+    if reponse:
+        curseur.execute("UPDATE avis SET reponse = %s, date_reponse = CURRENT_TIMESTAMP WHERE id = %s RETURNING id",
+                        (reponse, id_avis))
+    else:
+        curseur.execute("UPDATE avis SET reponse = NULL, date_reponse = NULL WHERE id = %s RETURNING id", (id_avis,))
+    trouve = curseur.fetchone() is not None
+    connexion.commit()
+    connexion.close()
+    return trouve
+
+# ===== Clients (regroupés par numéro de téléphone) =====
+
+# Les 9 derniers chiffres du numéro : « +221 77 123 45 67 » et « 771234567 » sont le même client
+NUMERO_SQL = "RIGHT(regexp_replace(telephone, '[^0-9]', '', 'g'), 9)"
+
+def numero_client(telephone):
+    return "".join(caractere for caractere in telephone if caractere.isdigit())[-9:]
+
+def niveau_fidelite(nombre_commandes):
+    if nombre_commandes >= 5:
+        return "Fidèle"
+    if nombre_commandes >= 2:
+        return "Habitué"
+    return "Nouveau"
+
+def lire_clients(recherche=""):
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    filtre, parametres = "", ()
+    if recherche:
+        motif = "%" + recherche.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        chiffres = "".join(caractere for caractere in recherche if caractere.isdigit())
+        filtre = f"HAVING BOOL_OR(nom_client ILIKE %s) OR {NUMERO_SQL} LIKE %s"
+        parametres = (motif, f"%{chiffres[-9:] or recherche}%")
+    curseur.execute(f"""
+        SELECT {NUMERO_SQL} AS numero,
+               (ARRAY_AGG(nom_client ORDER BY date_commande DESC))[1] AS nom,
+               (ARRAY_AGG(telephone ORDER BY date_commande DESC))[1] AS telephone,
+               (ARRAY_AGG(zone ORDER BY date_commande DESC) FILTER (WHERE zone IS NOT NULL))[1] AS zone,
+               (ARRAY_AGG(repere ORDER BY date_commande DESC) FILTER (WHERE repere IS NOT NULL))[1] AS repere,
+               COUNT(*) AS commandes, SUM(total) AS depense, MAX(date_commande) AS derniere
+        FROM commandes
+        GROUP BY {NUMERO_SQL}
+        {filtre}
+        ORDER BY MAX(date_commande) DESC
+        LIMIT 200
+    """, parametres)
+    clients = curseur.fetchall()
+    connexion.close()
+    for client in clients:
+        client["niveau"] = niveau_fidelite(client["commandes"])
+    return clients
+
+def lire_fiche_client(numero):
+    """Tout ce qu'on sait d'un client : ses commandes (avec les plats), ses adresses et repères, ses avis."""
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute(f"""
+        SELECT c.*, COALESCE(STRING_AGG(l.quantite || ' × ' || l.nom_plat, ', ' ORDER BY l.id), '') AS resume
+        FROM commandes c LEFT JOIN lignes_commande l ON l.commande_id = c.id
+        WHERE {NUMERO_SQL.replace('telephone', 'c.telephone')} = %s
+        GROUP BY c.id ORDER BY c.date_commande DESC
+    """, (numero,))
+    commandes = curseur.fetchall()
+    curseur.execute(f"""
+        SELECT nom_plat, SUM(l.quantite) AS quantite
+        FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
+        WHERE {NUMERO_SQL.replace('telephone', 'c.telephone')} = %s
+        GROUP BY nom_plat ORDER BY quantite DESC LIMIT 3
+    """, (numero,))
+    plats_preferes = curseur.fetchall()
+    curseur.execute(f"SELECT * FROM avis WHERE {NUMERO_SQL} = %s ORDER BY date_avis DESC", (numero,))
+    avis = curseur.fetchall()
+    connexion.close()
+    if not commandes:
+        return None
+    # Les lieux de livraison connus (adresse + repère), sans doublon, du plus récent au plus ancien
+    lieux, vus = [], set()
+    for commande in commandes:
+        if commande["mode"] == "livraison" and commande["adresse"]:
+            cle = (commande["adresse"], commande["repere"])
+            if cle not in vus:
+                vus.add(cle)
+                lieux.append(commande)
+    nombre = len(commandes)
+    return {
+        "numero": numero, "nom": commandes[0]["nom_client"], "telephone": commandes[0]["telephone"],
+        "commandes": commandes, "nombre": nombre, "depense": sum(c["total"] for c in commandes),
+        "panier_moyen": round(sum(c["total"] for c in commandes) / nombre),
+        "niveau": niveau_fidelite(nombre), "lieux": lieux, "plats_preferes": plats_preferes, "avis": avis,
+        # Fidélité : où en est le client vers son plat offert
+        "vers_cadeau": nombre % COMMANDES_POUR_CADEAU,
+        "cadeau_maintenant": nombre % COMMANDES_POUR_CADEAU == 0,
+    }
+
+# ===== Statistiques de vente =====
+
+def lire_statistiques_ventes(jours=30):
+    """Chiffre d'affaires par jour et par semaine, plats les plus vendus, heures de pointe, zones."""
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    debut = (maintenant().date() - timedelta(days=jours - 1))
+    curseur.execute("""
+        SELECT COUNT(*) AS commandes, COALESCE(SUM(total), 0) AS recette,
+               COUNT(*) FILTER (WHERE mode = 'livraison') AS livraisons,
+               COUNT(DISTINCT RIGHT(regexp_replace(telephone, '[^0-9]', '', 'g'), 9)) AS clients
+        FROM commandes WHERE date_commande >= %s
+    """, (debut,))
+    resume = curseur.fetchone()
+    # Une ligne par jour, même les jours sans commande (generate_series)
+    curseur.execute("""
+        SELECT jour::date AS jour, COUNT(c.id) AS commandes, COALESCE(SUM(c.total), 0) AS recette
+        FROM generate_series(%s::date, %s::date, INTERVAL '1 day') AS jour
+        LEFT JOIN commandes c ON DATE(c.date_commande) = jour::date
+        GROUP BY jour ORDER BY jour
+    """, (debut, maintenant().date()))
+    par_jour = curseur.fetchall()
+    curseur.execute("""
+        SELECT DATE_TRUNC('week', jour)::date AS semaine, COALESCE(SUM(c.total), 0) AS recette, COUNT(c.id) AS commandes
+        FROM generate_series(DATE_TRUNC('week', %s::date), %s::date, INTERVAL '1 week') AS jour
+        LEFT JOIN commandes c ON DATE_TRUNC('week', c.date_commande) = DATE_TRUNC('week', jour)
+        GROUP BY semaine ORDER BY semaine
+    """, (maintenant().date() - timedelta(weeks=7), maintenant().date()))
+    par_semaine = curseur.fetchall()
+    curseur.execute("""
+        SELECT l.nom_plat, SUM(l.quantite) AS quantite, SUM(l.quantite * l.prix_unitaire) AS montant
+        FROM lignes_commande l JOIN commandes c ON c.id = l.commande_id
+        WHERE c.date_commande >= %s
+        GROUP BY l.nom_plat ORDER BY quantite DESC, montant DESC LIMIT 8
+    """, (debut,))
+    top_plats = curseur.fetchall()
+    curseur.execute("""
+        SELECT EXTRACT(HOUR FROM date_commande)::int AS heure, COUNT(*) AS commandes
+        FROM commandes WHERE date_commande >= %s
+        GROUP BY heure ORDER BY heure
+    """, (debut,))
+    par_heure = {ligne["heure"]: ligne["commandes"] for ligne in curseur.fetchall()}
+    curseur.execute("""
+        SELECT COALESCE(zone, 'Zone ?') AS zone, COUNT(*) AS commandes, SUM(total) AS recette
+        FROM commandes WHERE mode = 'livraison' AND date_commande >= %s
+        GROUP BY zone ORDER BY commandes DESC, recette DESC
+    """, (debut,))
+    par_zone = curseur.fetchall()
+    connexion.close()
+
+    # Heures de pointe : de 11h à 23h, toutes les heures affichées (même vides)
+    heures = [{"heure": heure, "commandes": par_heure.get(heure, 0)} for heure in range(11, 24)]
+    commandes = int(resume["commandes"])
+    return {
+        "jours": jours,
+        "commandes": commandes, "recette": int(resume["recette"]), "clients": int(resume["clients"]),
+        "panier_moyen": round(int(resume["recette"]) / commandes) if commandes else 0,
+        "part_livraison": round(100 * int(resume["livraisons"]) / commandes) if commandes else 0,
+        "par_jour": par_jour, "par_semaine": par_semaine, "top_plats": top_plats,
+        "par_heure": heures, "par_zone": par_zone,
+    }
+
+# ===== Livreurs : leur page « mes courses » (lien secret, sans mot de passe) =====
+
+def lire_livreur_par_jeton(jeton):
+    if not jeton_valide(jeton):
+        return None
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute("SELECT * FROM livreurs WHERE jeton = %s", (jeton,))
+    livreur = curseur.fetchone()
+    connexion.close()
+    return livreur
+
+def lire_commandes_du_livreur(id_livreur):
+    """Les courses en cours d'un livreur, et ce qu'il a livré aujourd'hui."""
+    commandes = [commande for commande in lire_commandes("a_livrer") if commande["livreur_id"] == id_livreur]
+    commandes.sort(key=lambda commande: commande["date_commande"])
+    connexion = connecter()
+    curseur = connexion.cursor(dictionary=True)
+    curseur.execute("""
+        SELECT COUNT(*) AS livrees,
+               COALESCE(SUM(total) FILTER (WHERE payee AND paiement = 'especes'), 0) AS especes
+        FROM commandes WHERE livreur_id = %s AND statut = 'livree' AND DATE(date_commande) = %s
+    """, (id_livreur, maintenant().date()))
+    bilan = curseur.fetchone()
+    connexion.close()
+    return commandes, {"livrees": int(bilan["livrees"]), "especes": int(bilan["especes"])}
 
 def lire_utilisateur(identifiant):
     connexion = connecter()
@@ -880,8 +1252,14 @@ def valider_plat(formulaire):
         note_valeur = None
         erreurs.append("La note doit être comprise entre 3 et 5 étoiles.")
 
+    categorie = formulaire.get("categorie", "plat")
+    if categorie not in CATEGORIES:
+        erreurs.append("Choisissez une rubrique : plat, boisson ou dessert.")
+        categorie = "plat"
+
     plat = {
         "nom": nom,
+        "categorie": categorie,
         "description": description,
         "prix": int(prix) if prix.isdigit() else 0,
         "remise": int(remise) if remise.isdigit() else 0,
@@ -931,6 +1309,10 @@ def detecter_zone(adresse):
             return zone
     return AUTRE_ZONE
 
+def jeton_valide(jeton):
+    """Les jetons secrets (facture, suivi, livreur) font 32 caractères hexadécimaux."""
+    return len(jeton) == 32 and all(caractere in "0123456789abcdef" for caractere in jeton)
+
 def nom_valide(nom):
     return 0 < len(nom) <= 100
 
@@ -947,6 +1329,8 @@ def valider_commande(formulaire, plats):
         quantite = formulaire.get(f"quantite_{plat['id']}", "").strip() or "0"
         if not quantite.isdigit() or int(quantite) > 20:
             erreurs.append(f"Quantité invalide pour « {plat['nom']} » (entre 0 et 20).")
+        elif int(quantite) > 0 and not plat["disponible"]:
+            erreurs.append(f"« {plat['nom']} » est épuisé aujourd'hui : retirez-le de votre commande.")
         elif int(quantite) > 0:
             lignes.append({"plat": plat, "quantite": int(quantite)})
     if not lignes:
@@ -994,6 +1378,13 @@ def valider_commande(formulaire, plats):
         zone = zone_la_plus_proche(latitude, longitude) if latitude is not None else detecter_zone(f"{adresse} {repere}")
 
     # Le total est TOUJOURS calculé ici, avec les prix (promotions comprises) de la base
+    sous_total = sum(ligne["plat"]["prix_final"] * ligne["quantite"] for ligne in lignes)
+    frais = 0
+    if mode == "livraison":
+        if lignes and sous_total < MINIMUM_LIVRAISON:
+            erreurs.append(f"La livraison est possible à partir de {format_fcfa(MINIMUM_LIVRAISON)} de plats "
+                           f"(il manque {format_fcfa(MINIMUM_LIVRAISON - sous_total)}). Sinon, choisissez « à emporter ».")
+        frais = frais_livraison(zone, sous_total)
     commande = {
         "nom_client": nom_client,
         "telephone": telephone,
@@ -1004,7 +1395,9 @@ def valider_commande(formulaire, plats):
         "latitude": latitude if mode == "livraison" else None,
         "longitude": longitude if mode == "livraison" else None,
         "paiement": paiement,
-        "total": sum(ligne["plat"]["prix_final"] * ligne["quantite"] for ligne in lignes),
+        "sous_total": sous_total,
+        "frais_livraison": frais,
+        "total": sous_total + frais,
     }
     return erreurs, commande, lignes
 
@@ -1093,6 +1486,12 @@ def valider_avis(formulaire, plats):
     if len(commentaire) > 500:
         erreurs.append("Le commentaire ne doit pas dépasser 500 caractères.")
 
+    # Avis laissé depuis le lien reçu après une commande : il porte le badge « Commande vérifiée »
+    commande_verifiee = None
+    jeton = formulaire.get("commande", "")
+    if jeton_valide(jeton):
+        commande_verifiee, _ = lire_commande(jeton=jeton)
+
     avis = {
         "nom_client": nom_client,
         "telephone": telephone,
@@ -1102,6 +1501,7 @@ def valider_avis(formulaire, plats):
         "note_plat": int(note_plat) if note_plat.isdigit() else None,
         "note_livraison": int(note_livraison) if zone and note_livraison.isdigit() else None,
         "commentaire": commentaire,
+        "commande_id": commande_verifiee["id"] if commande_verifiee else None,
     }
     return erreurs, avis
 
@@ -1110,7 +1510,8 @@ def valider_avis(formulaire, plats):
 @app.route("/")
 def accueil():
     plats = lire_plats()
-    signatures = sorted(plats, key=lambda plat: plat["note"], reverse=True)[:4]
+    signatures = sorted((plat for plat in plats if plat["categorie"] == "plat"),
+                        key=lambda plat: plat["note"], reverse=True)[:4]
     promotions = [plat for plat in plats if plat["remise"] > 0]
     photos_par_nom = {plat["nom"]: plat for plat in plats if plat["image"]}
     return render_template("accueil.html", signatures=signatures, promotions=promotions,
@@ -1120,7 +1521,13 @@ def accueil():
 @app.route("/menu")
 def menu():
     recherche = request.args.get("q", "").strip()[:100]
-    return render_template("menu.html", plats=lire_plats(recherche), recherche=recherche)
+    plats = lire_plats(recherche)
+    rubriques = [(categorie, titre, [plat for plat in plats if plat["categorie"] == categorie])
+                 for categorie, titre in CATEGORIES.items()]
+    plat_du_jour = next((plat for plat in plats if plat["plat_du_jour"] and plat["disponible"]), None)
+    return render_template("menu.html", plats=plats, rubriques=[r for r in rubriques if r[2]], recherche=recherche,
+                           plat_du_jour=plat_du_jour if not recherche else None,
+                           frais_par_zone=FRAIS_PAR_ZONE, frais_autre_zone=FRAIS_AUTRE_ZONE)
 
 @app.route("/notre-histoire")
 def histoire():
@@ -1131,8 +1538,13 @@ def commander():
     plats = lire_plats()
     erreurs = []
 
+    etat = etat_ouverture()
     if request.method == "POST":
         erreurs, commande, lignes = valider_commande(request.form, plats)
+        if etat["pause"]:
+            # Cuisine débordée : la gestion a mis les commandes en pause quelques minutes
+            erreurs.insert(0, f"Notre cuisine est débordée : les commandes reprennent à "
+                              f"{etat['pause'].hour}h{etat['pause'].minute:02d}. Merci de votre patience !")
         if not erreurs:
             session["derniere_commande"] = enregistrer_commande(commande, lignes)
             return redirect(url_for("confirmation_commande"))
@@ -1144,8 +1556,16 @@ def commander():
         if plat_choisi.isdigit():
             formulaire = {f"quantite_{plat_choisi}": "1"}
 
-    return render_template("commander.html", plats=plats, erreurs=erreurs, formulaire=formulaire, zones=ZONES,
-                           autre_zone=AUTRE_ZONE, mots_des_zones=MOTS_DES_ZONES, centres_zones=ZONES)
+    en_cuisine = compter_en_cuisine()
+    rubriques = [(titre, [plat for plat in plats if plat["categorie"] == categorie])
+                 for categorie, titre in CATEGORIES.items()]
+    return render_template(
+        "commander.html", plats=plats, rubriques=[r for r in rubriques if r[1]], erreurs=erreurs,
+        formulaire=formulaire, zones=ZONES, autre_zone=AUTRE_ZONE, mots_des_zones=MOTS_DES_ZONES, centres_zones=ZONES,
+        etat=etat, delais={"emporter": delai_estime("emporter", en_cuisine), "livraison": delai_estime("livraison", en_cuisine)},
+        reglages_frais={"zones": FRAIS_PAR_ZONE, "autre": FRAIS_AUTRE_ZONE, "minimum": MINIMUM_LIVRAISON,
+                        "offerte": LIVRAISON_OFFERTE_DES},
+    )
 
 @app.route("/commande/confirmation")
 def confirmation_commande():
@@ -1156,12 +1576,49 @@ def confirmation_commande():
     commande, lignes = lire_commande(id_commande)
     if commande is None:
         abort(404)
-    return render_template("confirmation_commande.html", commande=commande, lignes=lignes)
+    return render_template("confirmation_commande.html", commande=commande, lignes=lignes,
+                           etat=etat_ouverture(), delai=delai_estime(commande["mode"], compter_en_cuisine()))
+
+def etat_du_suivi(commande):
+    """Où en est la commande, vu par le client : étapes, étape actuelle, délai, livreur."""
+    etapes = ETAPES_SUIVI[commande["mode"]]
+    rang = [statut for statut, _ in etapes].index(commande["statut"])
+    livreur = None
+    if commande["mode"] == "livraison" and commande["livreur_id"] and commande["statut"] == "prete":
+        livreur = lire_livreur(commande["livreur_id"])
+    delai = None
+    if commande["statut"] in ("nouvelle", "en_preparation"):
+        delai = delai_estime(commande["mode"], compter_en_cuisine())
+    return {"etapes": etapes, "rang": rang, "libelle": etapes[rang][1], "statut": commande["statut"],
+            "livreur": livreur, "delai": delai}
+
+@app.route("/suivi/<jeton>")
+def suivi_commande(jeton):
+    """Le suivi en direct, pour le client (même lien secret que sa facture)."""
+    if not jeton_valide(jeton):
+        abort(404)
+    commande, lignes = lire_commande(jeton=jeton)
+    if commande is None:
+        abort(404)
+    return render_template("suivi.html", commande=commande, lignes=lignes, suivi=etat_du_suivi(commande),
+                           etat=etat_ouverture())
+
+@app.route("/suivi/<jeton>/etat")
+def suivi_commande_etat(jeton):
+    """Interrogée toutes les 20 secondes par la page de suivi : le statut actuel de la commande."""
+    if not jeton_valide(jeton):
+        abort(404)
+    commande, _ = lire_commande(jeton=jeton)
+    if commande is None:
+        abort(404)
+    reponse = jsonify(statut=commande["statut"], payee=bool(commande["payee"]))
+    reponse.headers["Cache-Control"] = "no-store"
+    return reponse
 
 @app.route("/facture/<jeton>")
 def facture(jeton):
     # Le jeton fait 32 caractères hexadécimaux : on refuse tout le reste sans même interroger la base
-    if len(jeton) != 32 or any(caractere not in "0123456789abcdef" for caractere in jeton):
+    if not jeton_valide(jeton):
         abort(404)
     commande, lignes = lire_commande(jeton=jeton)
     if commande is None:
@@ -1214,6 +1671,15 @@ def avis():
     else:
         plat_choisi = request.args.get("plat", "")
         formulaire = {"plat": plat_choisi} if plat_choisi.isdigit() else {}
+        # Lien reçu après une commande : on pré-remplit avec ce que l'on sait déjà
+        jeton = request.args.get("commande", "")
+        if jeton_valide(jeton):
+            commande, lignes = lire_commande(jeton=jeton)
+            if commande:
+                ids_par_nom = {plat["nom"]: str(plat["id"]) for plat in plats}
+                premier_plat = next((ids_par_nom[l["nom_plat"]] for l in lignes if l["nom_plat"] in ids_par_nom), "")
+                formulaire = {"nom_client": commande["nom_client"], "telephone": commande["telephone"],
+                              "zone": commande["zone"] or "", "plat": premier_plat, "commande": jeton}
 
     return render_template(
         "avis.html", plats=plats, zones=ZONES, autre_zone=AUTRE_ZONE, erreurs=erreurs, formulaire=formulaire,
@@ -1308,6 +1774,7 @@ def tableau_de_bord():
         sans_livreur=[commande for commande in a_livrer if not commande["livreur_id"]][:5],
         derniers_avis=lire_avis("tous", limite=4),
         statuts=STATUTS, etape_suivante=ETAPE_SUIVANTE, statuts_reservation=STATUTS_RESERVATION,
+        etat=etat_ouverture(),
     )
 
 # ===== Alertes : nouvelles commandes et réservations =====
@@ -1525,7 +1992,7 @@ def gestion_plats():
 @connexion_requise
 def ajouter_plat():
     erreurs = []
-    plat = {"nom": "", "description": "", "prix": "", "remise": 0, "note": 4.5, "image": None}
+    plat = {"nom": "", "description": "", "prix": "", "remise": 0, "note": 4.5, "image": None, "categorie": "plat"}
 
     if request.method == "POST":
         erreurs, plat = valider_plat(request.form)
@@ -1592,6 +2059,146 @@ def supprimer_plat(id_plat):
         return redirect(url_for("gestion_plats"))
 
     return render_template("admin/supprimer_plat.html", plat=plat)
+
+# ===== Cuisine : écran de tablette, ticket, pause (réservé) =====
+
+@app.route("/admin/cuisine")
+@connexion_requise
+def cuisine():
+    commandes = sorted(lire_commandes("en_cours"), key=lambda commande: commande["date_commande"])
+    colonnes = [(statut, STATUTS[statut], [c for c in commandes if c["statut"] == statut])
+                for statut in ("nouvelle", "en_preparation", "prete")]
+    return render_template("admin/cuisine.html", colonnes=colonnes, etape_suivante=ETAPE_SUIVANTE,
+                           etat=etat_ouverture(), maintenant=maintenant(),
+                           plats=lire_plats(), duree_pause=int(DUREE_PAUSE.total_seconds() // 60))
+
+@app.route("/admin/commandes/<int:id_commande>/ticket")
+@connexion_requise
+def ticket_cuisine(id_commande):
+    """Ticket à imprimer sur une imprimante de caisse (papier de 80 mm)."""
+    commande, lignes = lire_commande(id_commande)
+    if commande is None:
+        abort(404)
+    return render_template("admin/ticket.html", commande=commande, lignes=lignes)
+
+@app.route("/admin/pause", methods=["POST"])
+@connexion_requise
+def basculer_pause():
+    if request.form.get("action") == "reprendre":
+        ecrire_reglage("pause_jusqua", None)
+        flash("Les commandes en ligne sont rouvertes.")
+    else:
+        fin = maintenant() + DUREE_PAUSE
+        ecrire_reglage("pause_jusqua", fin.isoformat(timespec="minutes"))
+        flash(f"Commandes en pause jusqu'à {fin.hour}h{fin.minute:02d}. Les clients voient le message sur le site.")
+    return redirect(retour_securise(url_for("cuisine")))
+
+@app.route("/admin/plats/<int:id_plat>/disponible", methods=["POST"])
+@connexion_requise
+def basculer_disponible(id_plat):
+    plat = lire_plat(id_plat)
+    if plat is None:
+        abort(404)
+    disponible = basculer_disponible_en_base(id_plat)
+    flash(f"« {plat['nom']} » : {'de nouveau disponible' if disponible else 'épuisé pour aujourd’hui'}.")
+    return redirect(retour_securise(url_for("gestion_plats")))
+
+@app.route("/admin/plats/<int:id_plat>/plat-du-jour", methods=["POST"])
+@connexion_requise
+def basculer_plat_du_jour(id_plat):
+    plat = lire_plat(id_plat)
+    if plat is None:
+        abort(404)
+    du_jour = basculer_plat_du_jour_en_base(id_plat)
+    flash(f"« {plat['nom']} » {'est le plat du jour' if du_jour else 'n’est plus le plat du jour'}.")
+    return redirect(retour_securise(url_for("gestion_plats")))
+
+@app.route("/admin/avis/<int:id_avis>/reponse", methods=["POST"])
+@connexion_requise
+def repondre_avis(id_avis):
+    reponse = request.form.get("reponse", "").strip()
+    if len(reponse) > 500:
+        flash("La réponse ne doit pas dépasser 500 caractères.")
+    elif not repondre_avis_en_base(id_avis, reponse or None):
+        abort(404)
+    else:
+        flash(f"Avis n°{id_avis} : {'réponse publiée' if reponse else 'réponse retirée'}.")
+    return redirect(retour_securise(url_for("liste_avis")))
+
+# ===== Statistiques et clients (réservé) =====
+
+@app.route("/admin/statistiques")
+@connexion_requise
+def statistiques():
+    jours = request.args.get("jours", "30")
+    jours = int(jours) if jours in ("7", "30", "90") else 30
+    return render_template("admin/statistiques.html", stats=lire_statistiques_ventes(jours))
+
+@app.route("/admin/clients")
+@connexion_requise
+def clients():
+    recherche = request.args.get("q", "").strip()[:100]
+    return render_template("admin/clients.html", clients=lire_clients(recherche), recherche=recherche)
+
+@app.route("/admin/clients/<numero>")
+@connexion_requise
+def fiche_client(numero):
+    if not numero.isdigit() or len(numero) > 15:
+        abort(404)
+    fiche = lire_fiche_client(numero)
+    if fiche is None:
+        abort(404)
+    return render_template("admin/fiche_client.html", fiche=fiche, statuts=STATUTS,
+                           commandes_pour_cadeau=COMMANDES_POUR_CADEAU)
+
+@app.template_filter("numero_client")
+def filtre_numero_client(telephone):
+    return numero_client(telephone)
+
+# ===== Page des livreurs : leurs courses sur leur téléphone (lien secret) =====
+
+@app.route("/livreur/<jeton>")
+def page_livreur(jeton):
+    livreur = lire_livreur_par_jeton(jeton)
+    if livreur is None:
+        abort(404)
+    courses, bilan = lire_commandes_du_livreur(livreur["id"])
+    return render_template("livreur.html", livreur=livreur, courses=courses, bilan=bilan)
+
+@app.route("/livreur/<jeton>/courses/<int:id_commande>", methods=["POST"])
+def action_livreur(jeton, id_commande):
+    livreur = lire_livreur_par_jeton(jeton)
+    if livreur is None:
+        abort(404)
+    commande, _ = lire_commande(id_commande)
+    # Un livreur ne peut agir que sur SES courses
+    if commande is None or commande["livreur_id"] != livreur["id"] or commande["mode"] != "livraison":
+        abort(404)
+    action = request.form.get("action", "")
+    if action == "en_route":
+        changer_statut_en_base(id_commande, "prete")
+        flash(f"Course n°{id_commande} : en route ! Le client le voit sur son suivi.")
+    elif action == "livree":
+        paiement = request.form.get("paiement", "")
+        if not commande["payee"]:
+            if paiement not in MODES_PAIEMENT:
+                flash(f"Course n°{id_commande} : indiquez comment le client a payé.")
+                return redirect(url_for("page_livreur", jeton=jeton))
+            marquer_paiement_en_base(id_commande, True, paiement)
+        changer_statut_en_base(id_commande, "livree")
+        encaisse = f" · {format_fcfa(commande['total'])} encaissés ({MODES_PAIEMENT[paiement]})" if not commande["payee"] else ""
+        flash(f"Course n°{id_commande} livrée{encaisse}. Merci !")
+    else:
+        flash("Action inconnue.")
+    return redirect(url_for("page_livreur", jeton=jeton))
+
+@app.template_filter("lien_whatsapp_page_livreur")
+def lien_whatsapp_page_livreur(livreur):
+    """Message WhatsApp qui envoie au livreur le lien de sa page « mes courses »."""
+    lien = url_for("page_livreur", jeton=livreur["jeton"], _external=True)
+    message = (f"Bonjour {livreur['nom'].split()[0]}, voici ta page de courses {RESTAURANT['nom']} "
+               f"(garde-la, elle est personnelle) : {lien}")
+    return f"https://wa.me/{numero_whatsapp(livreur['telephone'])}?text={quote(message)}"
 
 # ===== Pages d'erreur =====
 

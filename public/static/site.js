@@ -72,6 +72,10 @@
                 }
             });
             if (messageVide) messageVide.hidden = visibles !== 0;
+            // Une rubrique (Plats, Boissons, Desserts) sans résultat disparaît
+            document.querySelectorAll("[data-rubrique]").forEach(function (rubrique) {
+                rubrique.hidden = !rubrique.querySelector("[data-plat]:not([hidden])");
+            });
         });
     }
 
@@ -82,6 +86,15 @@
         const resume = formulaireCommande.querySelector("[data-resume]");
         const totaux = formulaireCommande.querySelectorAll("[data-total]");          // récapitulatif + barre du bas (téléphone)
         const nombrePlats = formulaireCommande.querySelector("[data-nombre-plats]");
+        const reglagesFrais = JSON.parse((document.getElementById("frais-livraison") || {}).textContent || "null");
+        const blocFrais = formulaireCommande.querySelector("[data-recap-frais]");
+        const alerteMinimum = formulaireCommande.querySelector("[data-alerte-minimum]");
+        const selectZone = formulaireCommande.querySelector("[data-zone-commande]");
+
+        function modeChoisi() {
+            const coche = formulaireCommande.querySelector('input[name="mode"]:checked');
+            return coche ? coche.value : "emporter";
+        }
 
         function enFcfa(nombre) {
             return nombre.toLocaleString("fr-FR") + " FCFA";
@@ -119,7 +132,40 @@
                 vide.textContent = "Aucun plat pour l'instant.";
                 resume.append(vide);
             }
-            totaux.forEach(function (total) { total.textContent = enFcfa(somme); });
+            // Livraison : frais de la zone (offerts au-delà du seuil) et montant minimum
+            let frais = 0;
+            const livraison = modeChoisi() === "livraison" && reglagesFrais;
+            if (blocFrais) blocFrais.hidden = !livraison;
+            if (alerteMinimum) alerteMinimum.hidden = true;
+            if (livraison) {
+                const zone = selectZone ? selectZone.value : "";
+                const texteFrais = blocFrais.querySelector("[data-frais]");
+                const texteZone = blocFrais.querySelector("[data-frais-zone]");
+                blocFrais.querySelector("[data-sous-total]").textContent = enFcfa(somme);
+                if (somme >= reglagesFrais.offerte) {
+                    texteFrais.textContent = "Offerte 🎉";
+                    texteZone.textContent = "";
+                } else if (zone) {
+                    frais = zone in reglagesFrais.zones ? reglagesFrais.zones[zone] : reglagesFrais.autre;
+                    texteFrais.textContent = enFcfa(frais);
+                    texteZone.textContent = "(" + zone + ")";
+                } else {
+                    texteFrais.textContent = "selon la zone";
+                    texteZone.textContent = "";
+                }
+                if (somme > 0 && somme < reglagesFrais.minimum && alerteMinimum) {
+                    alerteMinimum.hidden = false;
+                    alerteMinimum.textContent = "Livraison à partir de " + enFcfa(reglagesFrais.minimum)
+                        + " de plats : encore " + enFcfa(reglagesFrais.minimum - somme) + ".";
+                } else if (somme > 0 && somme < reglagesFrais.offerte && alerteMinimum) {
+                    alerteMinimum.hidden = false;
+                    alerteMinimum.className = "recap-alerte recap-astuce";
+                    alerteMinimum.textContent = "Livraison offerte dès " + enFcfa(reglagesFrais.offerte)
+                        + " (encore " + enFcfa(reglagesFrais.offerte - somme) + ").";
+                }
+                if (alerteMinimum && somme > 0 && somme < reglagesFrais.minimum) alerteMinimum.className = "recap-alerte";
+            }
+            totaux.forEach(function (total) { total.textContent = enFcfa(somme + frais); });
             if (nombrePlats) {
                 nombrePlats.textContent = nombre === 0 ? "Aucun plat" : nombre + (nombre > 1 ? " plats" : " plat");
             }
@@ -150,6 +196,13 @@
                 champ.required = Boolean(estLivraison);
             });
             // En livraison, le paiement se règle avec le livreur : on cache le choix du mode
+            // Le délai annoncé dépend du mode
+            const delai = document.querySelector("[data-delai]");
+            if (delai) {
+                delai.querySelector("[data-delai-texte]").textContent = estLivraison
+                    ? "Livré en " + delai.dataset.delaiLivraison : "Prêt en " + delai.dataset.delaiEmporter;
+            }
+            mettreAJour();
             const choixPaiementBloc = formulaireCommande.querySelector("[data-paiement-choix]");
             const messageLivraison = formulaireCommande.querySelector("[data-paiement-livraison]");
             if (choixPaiementBloc && messageLivraison) {
@@ -188,6 +241,7 @@
                 choixManuel = choixZone.value !== "";
                 messageZone.textContent = choixManuel ? "Zone choisie par vous : " + choixZone.value : "";
                 messageZone.className = "zone-detectee";
+                mettreAJour();
             });
 
             function majZone() {
@@ -196,10 +250,12 @@
                 if (adresse === "") {
                     choixZone.value = "";
                     messageZone.textContent = "";
+                    mettreAJour();
                     return;
                 }
                 const zone = detecterZone(adresse);
                 choixZone.value = zone;
+                mettreAJour();
                 if (zone === reglages.autre) {
                     messageZone.textContent = "Quartier non reconnu : « " + reglages.autre + " ». Vous pouvez aussi le choisir dans la liste.";
                     messageZone.className = "zone-detectee zone-inconnue";
@@ -259,6 +315,7 @@
                         if (zone !== reglages.autre) {
                             zoneParGps = true;
                             choixZone.value = zone;
+                            mettreAJour();
                             messageZone.textContent = "✓ Zone d'après votre position : " + zone;
                             messageZone.className = "zone-detectee zone-trouvee";
                         }
@@ -308,6 +365,118 @@
             requestAnimationFrame(function () { blocAdresse.style.transition = ""; });
         });
         mettreAJour();
+
+        // ----- Se souvenir du client (sur CE téléphone seulement) et « Recommander la même chose » -----
+        const CLE_CLIENT = "fatou-client";
+        const champs = ["nom_client", "telephone", "adresse", "repere"];
+        let souvenir = null;
+        try { souvenir = JSON.parse(localStorage.getItem(CLE_CLIENT) || "null"); } catch (e) { souvenir = null; }
+
+        formulaireCommande.addEventListener("submit", function () {
+            const memoire = { lignes: {}, mode: modeChoisi(), zone: selectZone ? selectZone.value : "" };
+            champs.forEach(function (nom) {
+                const champ = formulaireCommande.elements[nom];
+                if (champ) memoire[nom] = champ.value.trim();
+            });
+            lignes.forEach(function (ligne) {
+                const quantite = lireQuantite(ligne.querySelector("[data-quantite]"));
+                if (quantite > 0) memoire.lignes[ligne.dataset.id] = { quantite: quantite, nom: ligne.dataset.nom };
+            });
+            try { localStorage.setItem(CLE_CLIENT, JSON.stringify(memoire)); } catch (e) { /* navigation privée */ }
+        });
+
+        const blocSouvenir = formulaireCommande.querySelector("[data-souvenir]");
+        const dejaRempli = formulaireCommande.elements.nom_client && formulaireCommande.elements.nom_client.value !== "";
+        if (souvenir && blocSouvenir && !dejaRempli) {
+            // Coordonnées pré-remplies : plus besoin de tout retaper
+            champs.forEach(function (nom) {
+                const champ = formulaireCommande.elements[nom];
+                if (champ && !champ.value && souvenir[nom]) champ.value = souvenir[nom];
+            });
+            if (souvenir.zone && selectZone && !selectZone.value) selectZone.value = souvenir.zone;
+            const prenom = (souvenir.nom_client || "").split(" ")[0];
+            blocSouvenir.querySelector("[data-souvenir-bonjour]").textContent = prenom ? "Bon retour " + prenom + " !" : "Bon retour !";
+            const contenu = Object.keys(souvenir.lignes || {}).map(function (id) {
+                return souvenir.lignes[id].quantite + " × " + souvenir.lignes[id].nom;
+            });
+            const boutonRecommander = blocSouvenir.querySelector("[data-recommander]");
+            if (contenu.length) {
+                blocSouvenir.querySelector("[data-souvenir-detail]").textContent = "La dernière fois : " + contenu.join(", ") + ".";
+            } else {
+                boutonRecommander.hidden = true;
+            }
+            blocSouvenir.hidden = false;
+            blocSouvenir.classList.add("visible");
+
+            boutonRecommander.addEventListener("click", function () {
+                const absents = [];
+                lignes.forEach(function (ligne) {
+                    const memo = souvenir.lignes[ligne.dataset.id];
+                    const champ = ligne.querySelector("[data-quantite]");
+                    if (!memo) { champ.value = 0; return; }
+                    if ("epuise" in ligne.dataset) { champ.value = 0; absents.push(memo.nom); return; }
+                    champ.value = memo.quantite;
+                });
+                const radio = formulaireCommande.querySelector('input[name="mode"][value="' + souvenir.mode + '"]');
+                if (radio) { radio.checked = true; afficherAdresse(); }
+                if (souvenir.zone && selectZone) selectZone.value = souvenir.zone;
+                mettreAJour();
+                blocSouvenir.querySelector("[data-souvenir-detail]").textContent = absents.length
+                    ? "C'est noté ! Épuisé aujourd'hui : " + absents.join(", ") + "."
+                    : "C'est noté ! Vérifiez votre adresse puis validez.";
+                const recap = formulaireCommande.querySelector(".recapitulatif");
+                if (recap && window.matchMedia("(min-width: 861px)").matches) recap.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+            blocSouvenir.querySelector("[data-oublier]").addEventListener("click", function () {
+                localStorage.removeItem(CLE_CLIENT);
+                champs.forEach(function (nom) {
+                    const champ = formulaireCommande.elements[nom];
+                    if (champ && champ.value === souvenir[nom]) champ.value = "";
+                });
+                blocSouvenir.hidden = true;
+            });
+        }
+    }
+
+    // ----- 5 bis. Suivi de commande : mémorisé pour le retrouver depuis l'accueil, et mis à jour en direct -----
+    const memoSuivi = document.querySelector("[data-memoriser-suivi]");
+    if (memoSuivi) {
+        try {
+            localStorage.setItem("fatou-suivi", JSON.stringify({
+                url: memoSuivi.dataset.memoriserSuivi, numero: memoSuivi.dataset.numero, date: Date.now(),
+            }));
+        } catch (e) { /* navigation privée */ }
+    }
+    const rappelSuivi = document.querySelector("[data-rappel-suivi]");
+    if (rappelSuivi) {
+        let suivi = null;
+        try { suivi = JSON.parse(localStorage.getItem("fatou-suivi") || "null"); } catch (e) { suivi = null; }
+        // Une commande de moins de 3 heures : on propose de la suivre
+        if (suivi && Date.now() - suivi.date < 3 * 3600 * 1000) {
+            rappelSuivi.querySelector("a").href = suivi.url;
+            rappelSuivi.querySelector("[data-rappel-numero]").textContent = suivi.numero;
+            rappelSuivi.hidden = false;
+        }
+    }
+    const pageSuivi = document.querySelector("[data-suivi]");
+    if (pageSuivi && window.fetch) {
+        const statutActuel = pageSuivi.dataset.statut;
+        if (statutActuel === "livree") {
+            try { localStorage.removeItem("fatou-suivi"); } catch (e) { /* rien */ }
+        } else {
+            setInterval(function () {
+                if (document.hidden) return;
+                fetch(pageSuivi.dataset.suivi, { cache: "no-store" })
+                    .then(function (reponse) { return reponse.ok ? reponse.json() : null; })
+                    .then(function (donnees) {
+                        if (donnees && donnees.statut !== statutActuel) {
+                            if (navigator.vibrate) navigator.vibrate(200);
+                            location.reload();
+                        }
+                    })
+                    .catch(function () { /* pas de réseau : on réessaiera */ });
+            }, 20000);
+        }
     }
 
     // ----- 6. Page Avis : la note de livraison n'apparaît que si on a été livré -----

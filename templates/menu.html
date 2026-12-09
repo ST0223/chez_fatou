@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icone, carte_plat %}
+{% from "_macros.html" import icone, carte_plat, badge_ouverture, photo, prix, etoiles %}
 
 {% block titre %}Menu · {{ restaurant.nom }}{% endblock %}
 
@@ -9,13 +9,14 @@
         <p class="surtitre entree">La carte</p>
         <h1 class="entree" style="--delai: .1s">Notre menu</h1>
         <p class="entree" style="--delai: .2s">Des recettes de famille, cuisinées chaque jour avec des produits frais.</p>
+        <p class="entree" style="--delai: .25s">{{ badge_ouverture(etat_ouverture()) }}</p>
 
         {# Sans JavaScript, le formulaire cherche côté serveur ; avec, le filtre est instantané #}
         <form class="recherche recherche-centree entree" style="--delai: .3s" action="{{ url_for('menu') }}" method="get" role="search">
             {{ icone("recherche", 20) }}
             <label class="visuellement-cache" for="recherche-menu">Rechercher un plat</label>
             <input id="recherche-menu" type="search" name="q" value="{{ recherche }}" maxlength="100"
-                   placeholder="Rechercher un plat ou un ingrédient…" data-recherche-instantanee>
+                   placeholder="Rechercher un plat, une boisson…" data-recherche-instantanee>
             <button class="bouton bouton-petit" type="submit">Rechercher</button>
         </form>
     </div>
@@ -23,6 +24,36 @@
 
 <section class="section section-serree">
     <div class="conteneur">
+        {# Les frais de livraison, annoncés AVANT de commander : pas de surprise au moment de payer #}
+        <details class="frais-livraison-info apparition">
+            <summary>
+                {{ icone("livraison", 20) }}
+                <span>Livraison <strong>{{ frais_min|fcfa }} à {{ frais_max|fcfa }}</strong> selon le quartier
+                · offerte dès {{ livraison_offerte_des|fcfa }} · minimum {{ minimum_livraison|fcfa }}</span>
+                <span class="frais-voir">Voir les quartiers</span>
+            </summary>
+            <ul class="liste-frais">
+                {% for zone, frais in frais_par_zone.items() %}<li><span>{{ zone }}</span><strong>{{ frais|fcfa }}</strong></li>{% endfor %}
+                <li><span>Autres quartiers de Dakar</span><strong>{{ frais_autre_zone|fcfa }}</strong></li>
+            </ul>
+        </details>
+
+        {% if plat_du_jour %}
+            <article class="plat-du-jour apparition">
+                {{ photo(plat_du_jour, "plat-du-jour-photo") }}
+                <div class="plat-du-jour-texte">
+                    <p class="surtitre">{{ icone("feu", 16) }} Plat du jour</p>
+                    <h2>{{ plat_du_jour.nom }}</h2>
+                    {{ etoiles(plat_du_jour.note) }}
+                    {% if plat_du_jour.description %}<p>{{ plat_du_jour.description }}</p>{% endif %}
+                    <div class="plat-du-jour-pied">
+                        {{ prix(plat_du_jour) }}
+                        <a class="bouton" href="{{ url_for('commander', plat=plat_du_jour.id) }}">{{ icone("sac", 18) }} Je le veux</a>
+                    </div>
+                </div>
+            </article>
+        {% endif %}
+
         {% if recherche %}
             <p class="resultat-recherche">
                 {{ plats|length }} résultat{% if plats|length > 1 %}s{% endif %} pour « {{ recherche }} »
@@ -30,9 +61,20 @@
             </p>
         {% endif %}
 
-        <div class="grille-plats grille-plats-menu">
-            {% for plat in plats %}{{ carte_plat(plat, (loop.index0 % 3) * 0.08) }}{% endfor %}
-        </div>
+        {% if rubriques|length > 1 %}
+            <nav class="onglets-carte" aria-label="Rubriques de la carte">
+                {% for categorie, titre, liste in rubriques %}<a href="#rubrique-{{ categorie }}">{{ titre }} <span>{{ liste|length }}</span></a>{% endfor %}
+            </nav>
+        {% endif %}
+
+        {% for categorie, titre, liste in rubriques %}
+            <section class="rubrique-carte" id="rubrique-{{ categorie }}" data-rubrique>
+                <h2 class="titre-rubrique">{{ titre }}</h2>
+                <div class="grille-plats grille-plats-menu">
+                    {% for plat in liste %}{{ carte_plat(plat, (loop.index0 % 3) * 0.08) }}{% endfor %}
+                </div>
+            </section>
+        {% endfor %}
 
         <div class="aucun-resultat" data-aucun-resultat {% if plats %}hidden{% endif %}>
             {{ icone("recherche", 32) }}

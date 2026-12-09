@@ -23,6 +23,14 @@
             <input type="text" id="nom" name="nom" value="{{ plat.nom }}" maxlength="100" required>
         </div>
         <div class="champ">
+            <label for="categorie">Rubrique de la carte</label>
+            <select id="categorie" name="categorie">
+                {% for valeur, titre in categories.items() %}
+                    <option value="{{ valeur }}" {% if plat.categorie == valeur %}selected{% endif %}>{{ titre }}</option>
+                {% endfor %}
+            </select>
+        </div>
+        <div class="champ">
             <label for="description">Description <span class="facultatif">(255 caractères max.)</span></label>
             <textarea id="description" name="description" maxlength="255" rows="3">{{ plat.description }}</textarea>
         </div>

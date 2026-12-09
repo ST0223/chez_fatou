@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icone %}
+
+{% block titre %}Suivi de la commande n°{{ commande.id }} · {{ restaurant.nom }}{% endblock %}
+
+{% block contenu %}
+<section class="section">
+    <div class="conteneur conteneur-etroit">
+        <div class="carte-suivi apparition" data-suivi="{{ url_for('suivi_commande_etat', jeton=commande.jeton_facture) }}"
+             data-statut="{{ commande.statut }}">
+            <p class="surtitre">Commande n°{{ commande.id }} · {{ commande.date_commande.strftime("%d/%m à %H:%M") }}</p>
+            <h1>
+                {% if suivi.statut == "livree" %}Bon appétit {{ commande.nom_client.split()[0] }} !
+                {% else %}{{ suivi.libelle }}{% endif %}
+            </h1>
+
+            {# Les étapes : reçue → en cuisine → en route / prête → livrée #}
+            <ol class="etapes-suivi" style="--progression: {{ suivi.rang / (suivi.etapes|length - 1) }}">
+                {% for statut, libelle in suivi.etapes %}
+                    <li class="{% if loop.index0 < suivi.rang %}faite{% elif loop.index0 == suivi.rang %}actuelle{% endif %}"
+                        {% if loop.index0 == suivi.rang %}aria-current="step"{% endif %}>
+                        <span class="etape-pastille">{% if loop.index0 < suivi.rang or suivi.statut == "livree" %}{{ icone("check", 16) }}{% else %}{{ loop.index }}{% endif %}</span>
+                        <span class="etape-libelle">{{ libelle }}</span>
+                    </li>
+                {% endfor %}
+            </ol>
+
+            <div class="suivi-message">
+                {% if suivi.statut == "nouvelle" %}
+                    {% if etat.ouvert %}
+                        <p>{{ icone("check", 18) }} Fatou a bien reçu votre commande, elle part en cuisine dans un instant.</p>
+                    {% else %}
+                        <p>{{ icone("horloge", 18) }} Nous sommes fermés : votre commande sera préparée <strong>{{ etat.reouverture }}</strong>.</p>
+                    {% endif %}
+                {% elif suivi.statut == "en_preparation" %}
+                    <p>{{ icone("feu", 18) }} Ça mijote ! Votre commande est entre les mains de la cuisine.</p>
+                {% elif suivi.statut == "prete" and commande.mode == "livraison" %}
+                    <p>{{ icone("livraison", 18) }} Votre commande est en route
+                        {% if suivi.livreur %}avec <strong>{{ suivi.livreur.nom }}</strong>.{% else %}.{% endif %}</p>
+                    {% if suivi.livreur %}
+                        <a class="bouton bouton-petit" href="tel:{{ suivi.livreur.telephone }}">{{ icone("telephone", 16) }} Appeler {{ suivi.livreur.nom.split()[0] }}</a>
+                    {% endif %}
+                {% elif suivi.statut == "prete" %}
+                    <p>{{ icone("sac", 18) }} Votre commande vous attend au <strong>{{ restaurant.adresse }}</strong>.</p>
+                {% else %}
+                    <p>{{ icone("coeur", 18) }} Merci pour votre confiance. Un mot sur votre repas ? Votre avis aide les autres clients.</p>
+                    <a class="bouton" href="{{ url_for('avis', commande=commande.jeton_facture) }}">{{ icone("etoile", 18) }} Donner mon avis</a>
+                {% endif %}
+
+                {% if suivi.delai and etat.ouvert %}
+                    <p class="suivi-delai">{{ icone("horloge", 16) }}
+                        {% if commande.mode == "livraison" %}Livraison estimée : {% else %}Prête dans : {% endif %}
+                        <strong>{{ suivi.delai[0] }}–{{ suivi.delai[1] }} min</strong> après la commande</p>
+                {% endif %}
+            </div>
+
+            <ul class="recap-lignes recap-lignes-confirmation">
+                {% for ligne in lignes %}
+                    <li><span>{{ ligne.quantite }} × {{ ligne.nom_plat }}</span><span>{{ (ligne.quantite * ligne.prix_unitaire)|fcfa }}</span></li>
+                {% endfor %}
+                {% if commande.mode == "livraison" %}
+                    <li><span>Livraison</span><span>{% if commande.frais_livraison %}{{ commande.frais_livraison|fcfa }}{% else %}Offerte{% endif %}</span></li>
+                {% endif %}
+            </ul>
+            <p class="recap-total"><span>Total</span><strong>{{ commande.total|fcfa }}</strong></p>
+
+            <div class="hero-actions hero-actions-centre">
+                <a class="bouton bouton-contour bouton-petit" href="{{ url_for('facture', jeton=commande.jeton_facture) }}">{{ icone("sac", 16) }} Ma facture</a>
+                <a class="bouton bouton-contour bouton-petit" href="https://wa.me/{{ restaurant.whatsapp }}?text={{ ('Bonjour, je vous écris pour ma commande n°' ~ commande.id)|urlencode }}"
+                   target="_blank" rel="noopener">{{ icone("whatsapp", 16) }} Une question ?</a>
+            </div>
+            {% if suivi.statut != "livree" %}<p class="discret petit">Cette page se met à jour toute seule.</p>{% endif %}
+        </div>
+    </div>
+</section>
+{% endblock %}

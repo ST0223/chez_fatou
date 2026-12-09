@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icone, prix, photo %}
+{% from "_macros.html" import icone, prix, photo, badge_ouverture %}
 
 {% block titre %}Commander · {{ restaurant.nom }}{% endblock %}
 
@@ -8,6 +8,16 @@
     <div class="conteneur">
         <p class="surtitre entree">À emporter ou en livraison</p>
         <h1 class="entree" style="--delai: .1s">Commander</h1>
+        <p class="entree etat-commande" style="--delai: .2s">
+            {{ badge_ouverture(etat) }}
+            {% if not etat.pause %}
+                <span class="delai-annonce" data-delai
+                      data-delai-emporter="{{ delais.emporter[0] }}–{{ delais.emporter[1] }} min"
+                      data-delai-livraison="{{ delais.livraison[0] }}–{{ delais.livraison[1] }} min">
+                    {{ icone("horloge", 16) }} <span data-delai-texte>Prêt en {{ delais.emporter[0] }}–{{ delais.emporter[1] }} min</span>
+                </span>
+            {% endif %}
+        </p>
     </div>
 </section>
 
@@ -18,26 +28,48 @@
         <div class="commande-principal">
             {% for erreur in erreurs %}<p class="message erreur">{{ erreur }}</p>{% endfor %}
 
+            {% if etat.pause %}
+                <p class="message attention">{{ icone("pause", 18) }} Notre cuisine est débordée : les commandes en ligne reprennent à
+                    <strong>{{ etat.pause.hour }}h{{ '%02d'|format(etat.pause.minute) }}</strong>. Vous pouvez préparer votre panier en attendant.</p>
+            {% elif not etat.ouvert %}
+                <p class="message attention">{{ icone("horloge", 18) }} Nous sommes fermés pour le moment.
+                    Vous pouvez commander dès maintenant : votre commande sera préparée <strong>{{ etat.reouverture }}</strong>, à l'ouverture.</p>
+            {% endif %}
+
+            {# Client déjà venu sur ce téléphone : rempli par site.js depuis la mémoire du navigateur #}
+            <div class="souvenir-client apparition" data-souvenir hidden>
+                <p><strong data-souvenir-bonjour>Bon retour !</strong> <span data-souvenir-detail></span></p>
+                <div class="souvenir-actions">
+                    <button type="button" class="bouton bouton-petit" data-recommander>{{ icone("sac", 16) }} Recommander la même chose</button>
+                    <button type="button" class="lien-bouton-discret" data-oublier>Ce n'est pas moi</button>
+                </div>
+            </div>
+
             <div class="carte-formulaire apparition">
                 <h2><span class="etape-numero">1</span> Vos plats</h2>
+                {% for titre, liste in rubriques %}
+                {% if rubriques|length > 1 %}<h3 class="titre-rubrique-commande">{{ titre }}</h3>{% endif %}
                 <ul class="liste-commande">
-                    {% for plat in plats %}
+                    {% for plat in liste %}
                         {% set champ = "quantite_" ~ plat.id %}
-                        <li class="ligne-commande" data-ligne data-nom="{{ plat.nom }}" data-prix="{{ plat.prix_final }}">
+                        <li class="ligne-commande {% if not plat.disponible %}ligne-epuisee{% endif %}" data-ligne data-id="{{ plat.id }}"
+                            data-nom="{{ plat.nom }}" data-prix="{{ plat.prix_final }}" {% if not plat.disponible %}data-epuise{% endif %}>
                             {{ photo(plat, "ligne-photo") }}
                             <div class="ligne-texte">
                                 <label for="{{ champ }}">{{ plat.nom }}</label>
-                                {{ prix(plat) }}
+                                {% if plat.disponible %}{{ prix(plat) }}{% else %}<span class="mention-epuise">Épuisé aujourd'hui</span>{% endif %}
                             </div>
                             <div class="compteur">
-                                <button type="button" class="compteur-bouton" data-moins aria-label="Retirer un {{ plat.nom }}">{{ icone("moins", 16) }}</button>
-                                <input type="number" id="{{ champ }}" name="{{ champ }}" min="0" max="20"
-                                       value="{{ formulaire.get(champ, 0) }}" data-quantite inputmode="numeric">
-                                <button type="button" class="compteur-bouton" data-plus aria-label="Ajouter un {{ plat.nom }}">{{ icone("plus", 16) }}</button>
+                                <button type="button" class="compteur-bouton" data-moins aria-label="Retirer un {{ plat.nom }}" {% if not plat.disponible %}disabled{% endif %}>{{ icone("moins", 16) }}</button>
+                                <input type="number" id="{{ champ }}" name="{{ champ }}" min="0" max="{{ 20 if plat.disponible else 0 }}"
+                                       value="{{ formulaire.get(champ, 0) if plat.disponible else 0 }}" data-quantite inputmode="numeric"
+                                       {% if not plat.disponible %}readonly{% endif %}>
+                                <button type="button" class="compteur-bouton" data-plus aria-label="Ajouter un {{ plat.nom }}" {% if not plat.disponible %}disabled{% endif %}>{{ icone("plus", 16) }}</button>
                             </div>
                         </li>
                     {% endfor %}
                 </ul>
+                {% endfor %}
             </div>
 
             <div class="carte-formulaire apparition">
@@ -82,9 +114,9 @@
                         <select id="zone" name="zone" data-zone-commande>
                             <option value="">Détection d'après l'adresse…</option>
                             {% for zone in zones %}
-                                <option value="{{ zone }}" {% if formulaire.get('zone') == zone %}selected{% endif %}>{{ zone }}</option>
+                                <option value="{{ zone }}" {% if formulaire.get('zone') == zone %}selected{% endif %}>{{ zone }} · {{ reglages_frais.zones.get(zone, reglages_frais.autre)|fcfa }}</option>
                             {% endfor %}
-                            <option value="{{ autre_zone }}" {% if formulaire.get('zone') == autre_zone %}selected{% endif %}>{{ autre_zone }}</option>
+                            <option value="{{ autre_zone }}" {% if formulaire.get('zone') == autre_zone %}selected{% endif %}>{{ autre_zone }} · {{ reglages_frais.autre|fcfa }}</option>
                         </select>
                     </div>
                     <p class="zone-detectee" data-zone-detectee aria-live="polite"></p>
@@ -110,6 +142,8 @@
                 <script id="centres-zones" type="application/json">{{ centres_zones|tojson }}</script>
                 {# Les mots qui permettent de reconnaître les zones, lus par site.js #}
                 <script id="mots-des-zones" type="application/json">{{ {"zones": mots_des_zones, "autre": autre_zone}|tojson }}</script>
+                {# Frais de livraison par zone, minimum et seuil de gratuité : le récapitulatif les affiche en direct #}
+                <script id="frais-livraison" type="application/json">{{ reglages_frais|tojson }}</script>
             </div>
 
             <div class="carte-formulaire apparition">
@@ -144,9 +178,15 @@
             <ul class="recap-lignes" data-resume>
                 <li class="recap-vide">Aucun plat pour l'instant.</li>
             </ul>
+            {# Frais de livraison : affichés AVANT de valider (rien n'est ajouté ensuite) #}
+            <div class="recap-frais" data-recap-frais hidden>
+                <p><span>Plats</span><span data-sous-total>0 FCFA</span></p>
+                <p><span>Livraison <small data-frais-zone></small></span><span data-frais>—</span></p>
+            </div>
+            <p class="recap-alerte" data-alerte-minimum hidden></p>
             <p class="recap-total"><span>Total</span><strong data-total>0 FCFA</strong></p>
-            <button type="submit" class="bouton bouton-large">{{ icone("check", 18) }} Valider la commande</button>
-            <p class="recap-note">Le total définitif est confirmé à la validation. Paiement en espèces, Orange Money ou Wave.</p>
+            <button type="submit" class="bouton bouton-large" {% if etat.pause %}disabled{% endif %}>{{ icone("check", 18) }} Valider la commande</button>
+            <p class="recap-note">Pas de frais cachés : ce total est celui que vous paierez. Espèces, Orange Money ou Wave.</p>
         </aside>
 
         {# Téléphone : total et bouton toujours visibles en bas de l'écran #}
@@ -155,7 +195,7 @@
                 <span data-nombre-plats>Aucun plat</span>
                 <strong data-total>0 FCFA</strong>
             </div>
-            <button type="submit" class="bouton">{{ icone("check", 18) }} Valider</button>
+            <button type="submit" class="bouton" {% if etat.pause %}disabled{% endif %}>{{ icone("check", 18) }} Valider</button>
         </div>
     </form>
 </section>

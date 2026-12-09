@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import icone, etoiles, saisie_etoiles %}
+{% from "_macros.html" import icone, etoiles, saisie_etoiles, carte_avis %}
 
 {% block titre %}Avis · {{ restaurant.nom }}{% endblock %}
 
@@ -23,6 +23,11 @@
                     <label for="site_web">Ne pas remplir</label>
                     <input type="text" id="site_web" name="site_web" tabindex="-1" autocomplete="off">
                 </div>
+                {% if formulaire.get('commande') %}
+                    {# Venu du lien de sa commande : l'avis portera le badge « Commande vérifiée » #}
+                    <input type="hidden" name="commande" value="{{ formulaire.get('commande') }}">
+                    <p class="message succes">{{ icone("bouclier", 18) }} Votre avis portera le badge <strong>Commande vérifiée</strong>.</p>
+                {% endif %}
 
                 <h2><span class="etape-numero">1</span> Le plat</h2>
                 <div class="champ">
@@ -95,20 +100,7 @@
             </div>
 
             {% for un_avis in avis_publies %}
-                <article class="carte-avis apparition" style="--delai: {{ (loop.index0 % 3) * 0.08 }}s">
-                    <div class="carte-avis-tete">
-                        <span class="avatar" aria-hidden="true">{{ un_avis.nom_client[:1]|upper }}</span>
-                        <div>
-                            <strong>{{ un_avis.nom_client }}</strong>
-                            <span class="discret petit">{{ un_avis.date_avis.strftime("%d/%m/%Y") }}{% if un_avis.zone %} · {{ un_avis.zone }}{% endif %}</span>
-                        </div>
-                    </div>
-                    <p class="carte-avis-notes">
-                        <span>{{ un_avis.nom_plat }} {{ etoiles(un_avis.note_plat, avec_chiffre=False) }}</span>
-                        {% if un_avis.note_livraison %}<span>Livraison {{ etoiles(un_avis.note_livraison, avec_chiffre=False) }}</span>{% endif %}
-                    </p>
-                    {% if un_avis.commentaire %}<p class="carte-avis-texte">« {{ un_avis.commentaire }} »</p>{% endif %}
-                </article>
+                {{ carte_avis(un_avis, (loop.index0 % 3) * 0.08) }}
             {% endfor %}
         </aside>
     </div>

@@ -17,7 +17,11 @@
         <article class="plat-admin apparition" style="--delai: {{ (loop.index0 % 4) * 0.05 }}s">
             {{ photo(plat, "plat-admin-photo") }}
             <div class="plat-admin-texte">
-                <strong>{{ plat.nom }}</strong>
+                <strong>{{ plat.nom }}
+                    <span class="badge badge-rubrique">{{ categories[plat.categorie] }}</span>
+                    {% if plat.plat_du_jour %}<span class="badge badge-du-jour">{{ icone("feu", 12) }} Plat du jour</span>{% endif %}
+                    {% if not plat.disponible %}<span class="badge badge-epuise">Épuisé</span>{% endif %}
+                </strong>
                 {{ etoiles(plat.note) }}
                 {% if plat.description %}<span class="discret petit">{{ plat.description }}</span>{% endif %}
             </div>
@@ -26,6 +30,18 @@
                 {% if plat.remise %}<span class="pastille-promo pastille-statique">−{{ plat.remise }} %</span>{% endif %}
             </div>
             <div class="plat-admin-actions">
+                <form method="post" action="{{ url_for('basculer_disponible', id_plat=plat.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="bouton bouton-mini {% if plat.disponible %}bouton-contour{% endif %}"
+                            title="{% if plat.disponible %}Marquer épuisé pour aujourd'hui{% else %}Remettre en vente{% endif %}">
+                        {% if plat.disponible %}Épuisé{% else %}Remettre{% endif %}</button>
+                </form>
+                <form method="post" action="{{ url_for('basculer_plat_du_jour', id_plat=plat.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="bouton-icone {% if plat.plat_du_jour %}bouton-icone-actif{% endif %}"
+                            aria-pressed="{{ 'true' if plat.plat_du_jour else 'false' }}"
+                            aria-label="Plat du jour : {{ plat.nom }}" title="{% if plat.plat_du_jour %}Retirer du plat du jour{% else %}En faire le plat du jour{% endif %}">{{ icone("feu", 18) }}</button>
+                </form>
                 <a class="bouton-icone" href="{{ url_for('modifier_plat', id_plat=plat.id) }}" aria-label="Modifier {{ plat.nom }}" title="Modifier">{{ icone("crayon", 18) }}</a>
                 <a class="bouton-icone bouton-icone-danger" href="{{ url_for('supprimer_plat', id_plat=plat.id) }}" aria-label="Supprimer {{ plat.nom }}" title="Supprimer">{{ icone("poubelle", 18) }}</a>
             </div>

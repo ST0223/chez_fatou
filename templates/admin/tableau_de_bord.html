@@ -1,5 +1,5 @@
 {% extends "admin/base_admin.html" %}
-{% from "_macros.html" import icone, etoiles %}
+{% from "_macros.html" import icone, etoiles, badge_ouverture %}
 
 {% block titre %}Tableau de bord{% endblock %}
 
@@ -9,7 +9,15 @@
         <p class="surtitre">{{ aujourdhui|date_fr }}</p>
         <h1>Bonjour {{ session.utilisateur|capitalize }} 👋</h1>
     </div>
-    <a class="bouton bouton-petit" href="{{ url_for('ajouter_plat') }}">{{ icone("plus", 16) }} Ajouter un plat</a>
+    <div class="actions-entete">
+        {{ badge_ouverture(etat) }}
+        <form method="post" action="{{ url_for('basculer_pause') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="action" value="{{ 'reprendre' if etat.pause else 'pause' }}">
+            <button type="submit" class="bouton bouton-petit bouton-contour">{% if etat.pause %}{{ icone("lecture", 16) }} Reprendre les commandes{% else %}{{ icone("pause", 16) }} Pause 30 min{% endif %}</button>
+        </form>
+        <a class="bouton bouton-petit" href="{{ url_for('cuisine') }}">{{ icone("feu", 16) }} Écran cuisine</a>
+    </div>
 </div>
 
 {# ===== Les chiffres clés ===== #}

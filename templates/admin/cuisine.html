@@ -1,0 +1,86 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone, badge_ouverture %}
+
+{% block titre %}Cuisine{% endblock %}
+{# L'écran se recharge tout seul toutes les 30 secondes : rien à toucher pour voir arriver les commandes #}
+{% block tete %}<meta http-equiv="refresh" content="30">{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete cuisine-entete">
+    <div>
+        <p class="surtitre">Écran tablette</p>
+        <h1>Cuisine</h1>
+    </div>
+    <div class="cuisine-commandes-etat">
+        {{ badge_ouverture(etat) }}
+        <form method="post" action="{{ url_for('basculer_pause') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            {% if etat.pause %}
+                <input type="hidden" name="action" value="reprendre">
+                <button type="submit" class="bouton bouton-cuisine">{{ icone("lecture", 20) }} Reprendre les commandes</button>
+            {% else %}
+                <input type="hidden" name="action" value="pause">
+                <button type="submit" class="bouton bouton-cuisine bouton-pause">{{ icone("pause", 20) }} Pause {{ duree_pause }} min</button>
+            {% endif %}
+        </form>
+    </div>
+</div>
+
+<div class="cuisine-colonnes">
+    {% for statut, titre, commandes in colonnes %}
+        <section class="cuisine-colonne cuisine-{{ statut }}">
+            <h2>{{ titre }} <span>{{ commandes|length }}</span></h2>
+            {% for commande in commandes %}
+                {% set attente = ((maintenant - commande.date_commande).total_seconds() // 60)|int %}
+                <article class="ticket-cuisine {% if attente >= 30 and statut != 'prete' %}ticket-en-retard{% endif %}">
+                    <header>
+                        <strong>n°{{ commande.id }}</strong>
+                        <span class="ticket-attente">{{ icone("horloge", 16) }} {{ attente }} min</span>
+                    </header>
+                    <p class="ticket-mode">
+                        {% if commande.mode == "livraison" %}{{ icone("livraison", 18) }} {{ commande.zone or "Livraison" }}
+                            {% if commande.livreur_nom %}· {{ commande.livreur_nom }}{% endif %}
+                        {% else %}{{ icone("sac", 18) }} À emporter{% endif %}
+                        · {{ commande.nom_client }}
+                    </p>
+                    <ul class="ticket-lignes">
+                        {% for ligne in commande.lignes %}<li><span>{{ ligne.quantite }}</span> {{ ligne.nom_plat }}</li>{% endfor %}
+                    </ul>
+                    <div class="ticket-actions">
+                        {% if commande.statut in etape_suivante %}
+                            {% set suivant, libelle = etape_suivante[commande.statut] %}
+                            <form method="post" action="{{ url_for('changer_statut', id_commande=commande.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <input type="hidden" name="statut" value="{{ suivant }}">
+                                <button type="submit" class="bouton bouton-cuisine">{{ icone("check", 20) }} {{ libelle }}</button>
+                            </form>
+                        {% endif %}
+                        <a class="bouton-icone" href="{{ url_for('ticket_cuisine', id_commande=commande.id) }}" target="_blank" rel="noopener"
+                           aria-label="Imprimer le ticket n°{{ commande.id }}" title="Imprimer le ticket">{{ icone("imprimer", 20) }}</a>
+                        <a class="bouton-icone bouton-icone-whatsapp" href="{{ commande|lien_whatsapp_statut }}" target="_blank" rel="noopener"
+                           aria-label="Prévenir {{ commande.nom_client }} sur WhatsApp" title="Prévenir le client">{{ icone("whatsapp", 20) }}</a>
+                    </div>
+                </article>
+            {% else %}
+                <p class="vide">Rien ici.</p>
+            {% endfor %}
+        </section>
+    {% endfor %}
+</div>
+
+{# Épuisé en un geste, sans quitter l'écran #}
+<section class="panneau cuisine-epuises">
+    <h2>{{ icone("plat", 20) }} Disponibilité du jour</h2>
+    <div class="cuisine-plats">
+        {% for plat in plats %}
+            <form method="post" action="{{ url_for('basculer_disponible', id_plat=plat.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="pastille-dispo {% if not plat.disponible %}pastille-dispo-epuise{% endif %}"
+                        aria-pressed="{{ 'false' if plat.disponible else 'true' }}">
+                    {{ plat.nom }} <span>{% if plat.disponible %}Disponible{% else %}Épuisé{% endif %}</span>
+                </button>
+            </form>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

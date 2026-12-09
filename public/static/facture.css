@@ -87,3 +87,5 @@
 }
 .tampon-payee { color: var(--succes); border-color: var(--succes); }
 .tampon-a-regler { color: var(--promo); border-color: var(--promo); }
+/* Ligne « Livraison » au-dessus du total */
+.facture-frais td { border-bottom: 0; padding-top: 0.9rem; text-align: right; white-space: nowrap; color: var(--doux); }

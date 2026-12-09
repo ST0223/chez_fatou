@@ -75,6 +75,20 @@
   <polygon points="12 2.5 15 8.6 21.7 9.6 16.8 14.3 18 21 12 17.8 6 21 7.2 14.3 2.3 9.6 9 8.6 12 2.5"/>
 {%- elif nom == "carte" -%}
   <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/>
+{%- elif nom == "imprimer" -%}
+  <polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/>
+{%- elif nom == "pause" -%}
+  <rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/>
+{%- elif nom == "lecture" -%}
+  <polygon points="6 4 20 12 6 20 6 4"/>
+{%- elif nom == "graphique" -%}
+  <line x1="4" y1="20" x2="20" y2="20"/><rect x="5" y="11" width="3" height="7"/><rect x="10.5" y="6" width="3" height="12"/><rect x="16" y="9" width="3" height="9"/>
+{%- elif nom == "feu" -%}
+  <path d="M12 22c4 0 7-2.7 7-6.8 0-4-3-6.2-4-9.2-1 2-2 3-3.5 3.2C12 7 11 4 9 2c0 3.5-4 6.6-4 11.2C5 19.3 8 22 12 22z"/>
+{%- elif nom == "bulle" -%}
+  <path d="M21 11.5a8.4 8.4 0 0 1-9 8.4 8.6 8.6 0 0 1-3.8-.9L3 21l1.9-5A8.4 8.4 0 1 1 21 11.5z"/>
+{%- elif nom == "bouclier" -%}
+  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/>
 {%- elif nom == "argent" -%}
   <rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/><path d="M6 12h.01M18 12h.01"/>
 {%- endif -%}
@@ -130,11 +144,12 @@
 
 {# La carte d'un plat (menu, accueil) #}
 {% macro carte_plat(plat, delai=0) -%}
-<article class="carte-plat apparition" style="--delai: {{ delai }}s"
+<article class="carte-plat apparition {% if not plat.disponible %}carte-plat-epuise{% endif %}" style="--delai: {{ delai }}s"
          data-plat="{{ plat.nom }} {{ plat.description }}">
   <div class="carte-plat-photo">
     {{ photo(plat) }}
-    {% if plat.remise %}<span class="pastille-promo">−{{ plat.remise }} %</span>{% endif %}
+    {% if not plat.disponible %}<span class="pastille-epuise">Épuisé aujourd'hui</span>
+    {% elif plat.remise %}<span class="pastille-promo">−{{ plat.remise }} %</span>{% endif %}
   </div>
   <div class="carte-plat-corps">
     <div class="carte-plat-tete">
@@ -144,9 +159,13 @@
     {% if plat.description %}<p>{{ plat.description }}</p>{% endif %}
     <div class="carte-plat-pied">
       {{ prix(plat) }}
+      {% if plat.disponible %}
       <a class="bouton bouton-petit" href="{{ url_for('commander', plat=plat.id) }}">
         {{ icone("sac", 16) }} Commander
       </a>
+      {% else %}
+      <span class="bouton bouton-petit bouton-inactif" aria-disabled="true">Revient demain</span>
+      {% endif %}
     </div>
   </div>
 </article>
@@ -171,4 +190,36 @@
         <dd>{% for service in services %}<span>{{ service }}</span>{% else %}<span class="ferme">Fermé</span>{% endfor %}</dd>
     {% endfor %}
 </dl>
+{%- endmacro %}
+
+
+{# Ouvert / fermé / en pause : pastille colorée + texte (calculée par etat_ouverture() dans app.py) #}
+{% macro badge_ouverture(etat, classe="") -%}
+<span class="badge-ouverture badge-{{ etat.classe }} {{ classe }}"><span class="point" aria-hidden="true"></span>{{ etat.texte }}</span>
+{%- endmacro %}
+
+
+{# Un avis client : badge « Commande vérifiée » et réponse du restaurant #}
+{% macro carte_avis(un_avis, delai=0) -%}
+<article class="carte-avis apparition" style="--delai: {{ delai }}s">
+    <div class="carte-avis-tete">
+        <span class="avatar" aria-hidden="true">{{ un_avis.nom_client[:1]|upper }}</span>
+        <div>
+            <strong>{{ un_avis.nom_client }}</strong>
+            <span class="discret petit">{{ un_avis.date_avis.strftime("%d/%m/%Y") }}{% if un_avis.zone %} · {{ un_avis.zone }}{% endif %}</span>
+        </div>
+        {% if un_avis.commande_id %}<span class="badge-verifie" title="Avis laissé après une vraie commande">{{ icone("bouclier", 14) }} Commande vérifiée</span>{% endif %}
+    </div>
+    <p class="carte-avis-notes">
+        <span>{{ un_avis.nom_plat }} {{ etoiles(un_avis.note_plat, avec_chiffre=False) }}</span>
+        {% if un_avis.note_livraison %}<span>Livraison {{ etoiles(un_avis.note_livraison, avec_chiffre=False) }}</span>{% endif %}
+    </p>
+    {% if un_avis.commentaire %}<p class="carte-avis-texte">« {{ un_avis.commentaire }} »</p>{% endif %}
+    {% if un_avis.reponse %}
+        <div class="reponse-restaurant">
+            <p class="reponse-auteur">{{ icone("bulle", 14) }} Réponse de Chez Fatou</p>
+            <p>{{ un_avis.reponse }}</p>
+        </div>
+    {% endif %}
+</article>
 {%- endmacro %}

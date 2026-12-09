@@ -73,6 +73,7 @@
                     <span class="discret">{{ un_avis.date_avis.strftime("%d/%m à %H:%M") }}</span>
                 </div>
                 <span class="badges-avis">
+                    {% if un_avis.commande_id %}<span class="badge badge-verifie-admin" title="Laissé depuis la commande n°{{ un_avis.commande_id }}">{{ icone("bouclier", 13) }} Vérifié</span>{% endif %}
                     {% if un_avis.a_la_une %}<span class="badge badge-accueil">{{ icone("etoile", 13) }} À l'accueil</span>{% endif %}
                     <span class="badge {% if un_avis.publie %}statut-confirmee{% else %}statut-en_attente{% endif %}">{% if un_avis.publie %}Publié{% else %}Masqué{% endif %}</span>
                 </span>
@@ -86,6 +87,18 @@
                 {% if un_avis.note_livraison %}<p><span>Livraison</span> {{ etoiles(un_avis.note_livraison) }}</p>{% endif %}
             </div>
             {% if un_avis.commentaire %}<p class="carte-admin-message">« {{ un_avis.commentaire }} »</p>{% endif %}
+
+            {# Répondre publiquement : la réponse s'affiche sous l'avis, sur le site #}
+            <details class="reponse-admin" {% if un_avis.reponse %}open{% endif %}>
+                <summary>{{ icone("bulle", 15) }} {% if un_avis.reponse %}Votre réponse (publiée){% else %}Répondre publiquement{% endif %}</summary>
+                <form method="post" action="{{ url_for('repondre_avis', id_avis=un_avis.id) }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <textarea name="reponse" maxlength="500" rows="2" aria-label="Réponse à {{ un_avis.nom_client }}"
+                              placeholder="Merci {{ un_avis.nom_client.split()[0] }} ! …">{{ un_avis.reponse or "" }}</textarea>
+                    <button type="submit" class="bouton bouton-mini">{% if un_avis.reponse %}Modifier{% else %}Publier la réponse{% endif %}</button>
+                    {% if un_avis.reponse %}<span class="discret petit">Videz le texte pour retirer la réponse.</span>{% endif %}
+                </form>
+            </details>
 
             <div class="carte-admin-pied carte-admin-pied-droite">
                 {% if un_avis.a_la_une %}

@@ -1,0 +1,83 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone, etoiles %}
+
+{% block titre %}{{ fiche.nom }}{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <a class="lien-retour" href="{{ url_for('clients') }}">{{ icone("retour", 16) }} Tous les clients</a>
+        <h1>{{ fiche.nom }} <span class="badge niveau-{{ fiche.niveau|lower }}">{{ fiche.niveau }}</span></h1>
+        <p class="discret">{{ fiche.telephone }}</p>
+    </div>
+    <div class="actions-entete">
+        <a class="bouton bouton-petit bouton-contour" href="tel:{{ fiche.telephone }}">{{ icone("telephone", 16) }} Appeler</a>
+        <a class="bouton bouton-petit bouton-whatsapp" href="https://wa.me/{{ fiche.telephone|numero_whatsapp }}" target="_blank" rel="noopener">{{ icone("whatsapp", 16) }} WhatsApp</a>
+    </div>
+</div>
+
+<section class="grille-kpi">
+    <div class="kpi"><span class="kpi-titre">Commandes</span><span class="kpi-valeur">{{ fiche.nombre }}</span>
+        <span class="kpi-libelle">depuis le {{ fiche.commandes[-1].date_commande.strftime("%d/%m/%Y") }}</span></div>
+    <div class="kpi"><span class="kpi-titre">Dépensé</span><span class="kpi-valeur">{{ fiche.depense|fcfa }}</span>
+        <span class="kpi-libelle">panier moyen {{ fiche.panier_moyen|fcfa }}</span></div>
+    <div class="kpi">
+        <span class="kpi-titre">Fidélité</span>
+        {% if fiche.cadeau_maintenant %}
+            <span class="kpi-valeur">🎁</span><span class="kpi-libelle"><strong>Plat offert</strong> à sa prochaine commande !</span>
+        {% else %}
+            <span class="kpi-valeur">{{ fiche.vers_cadeau }}/{{ commandes_pour_cadeau }}</span>
+            <span class="kpi-libelle">encore {{ commandes_pour_cadeau - fiche.vers_cadeau }} avant un plat offert</span>
+            <span class="jauge" aria-hidden="true"><span style="width: {{ 100 * fiche.vers_cadeau / commandes_pour_cadeau }}%"></span></span>
+        {% endif %}
+    </div>
+    <div class="kpi"><span class="kpi-titre">Ses préférés</span>
+        <span class="kpi-libelle">{% for plat in fiche.plats_preferes %}{{ plat.nom_plat }} ({{ plat.quantite }}){% if not loop.last %}, {% endif %}{% endfor %}</span></div>
+</section>
+
+{% if fiche.lieux %}
+<section class="panneau">
+    <h2>{{ icone("lieu", 20) }} Lieux de livraison connus</h2>
+    <ul class="lieux-client">
+        {% for lieu in fiche.lieux %}
+            <li>
+                <strong>{{ lieu.zone or "Zone ?" }}</strong> · {{ lieu.adresse }}
+                {% if lieu.repere %}<br><em>Repère : {{ lieu.repere }}</em>{% endif %}
+                · <a class="lien-itineraire" href="{{ lieu|lien_itineraire }}" target="_blank" rel="noopener">{% if lieu.latitude is not none %}Position GPS{% else %}Carte{% endif %}</a>
+            </li>
+        {% endfor %}
+    </ul>
+</section>
+{% endif %}
+
+<section class="panneau">
+    <h2>{{ icone("sac", 20) }} Historique</h2>
+    <div class="table-admin-conteneur">
+        <table class="table-admin">
+            <thead><tr><th>N°</th><th>Date</th><th>Plats</th><th>Mode</th><th class="nombre">Total</th><th>Statut</th></tr></thead>
+            <tbody>
+                {% for commande in fiche.commandes %}
+                    <tr>
+                        <td><a href="{{ url_for('facture', jeton=commande.jeton_facture) }}" target="_blank" rel="noopener">{{ commande.id }}</a></td>
+                        <td>{{ commande.date_commande.strftime("%d/%m/%Y %H:%M") }}</td>
+                        <td>{{ commande.resume }}</td>
+                        <td>{% if commande.mode == "livraison" %}{{ commande.zone }}{% else %}À emporter{% endif %}</td>
+                        <td class="nombre">{{ commande.total|fcfa }}</td>
+                        <td><span class="badge statut-{{ commande.statut }}">{{ statuts[commande.statut] }}</span></td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{% if fiche.avis %}
+<section class="panneau">
+    <h2>{{ icone("etoile", 20) }} Ses avis</h2>
+    {% for un_avis in fiche.avis %}
+        <p>{{ un_avis.date_avis.strftime("%d/%m/%Y") }} · {{ un_avis.nom_plat }} {{ etoiles(un_avis.note_plat, avec_chiffre=False) }}
+            {% if un_avis.commentaire %}<br><em>« {{ un_avis.commentaire }} »</em>{% endif %}</p>
+    {% endfor %}
+</section>
+{% endif %}
+{% endblock %}

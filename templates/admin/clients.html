@@ -1,0 +1,46 @@
+{% extends "admin/base_admin.html" %}
+{% from "_macros.html" import icone %}
+
+{% block titre %}Clients{% endblock %}
+
+{% block contenu %}
+<div class="admin-entete">
+    <div>
+        <p class="surtitre">Fichier clients</p>
+        <h1>Clients <span class="compte">{{ clients|length }}</span></h1>
+    </div>
+    <form class="recherche recherche-admin" method="get" role="search">
+        {{ icone("recherche", 18) }}
+        <label class="visuellement-cache" for="q">Rechercher un client</label>
+        <input id="q" type="search" name="q" value="{{ recherche }}" placeholder="Nom ou numéro…" maxlength="100">
+        <button class="bouton bouton-mini" type="submit">Chercher</button>
+    </form>
+</div>
+
+<p class="discret">Un client = un numéro de téléphone. Les commandes passées avec le même numéro sont regroupées.</p>
+
+<div class="table-admin-conteneur panneau">
+    <table class="table-admin">
+        <thead>
+            <tr><th>Client</th><th>Quartier · repère connu</th><th class="nombre">Commandes</th><th class="nombre">Dépensé</th><th>Dernière</th></tr>
+        </thead>
+        <tbody>
+            {% for client in clients %}
+                <tr>
+                    <td>
+                        <a class="lien-client" href="{{ url_for('fiche_client', numero=client.numero) }}"><strong>{{ client.nom }}</strong></a>
+                        <span class="badge niveau-{{ client.niveau|lower }}">{{ client.niveau }}</span><br>
+                        <span class="discret petit">{{ client.telephone }}</span>
+                    </td>
+                    <td>{{ client.zone or "À emporter" }}{% if client.repere %}<br><em class="discret petit">{{ client.repere }}</em>{% endif %}</td>
+                    <td class="nombre">{{ client.commandes }}</td>
+                    <td class="nombre">{{ client.depense|int|fcfa }}</td>
+                    <td>{{ client.derniere.strftime("%d/%m/%Y") }}</td>
+                </tr>
+            {% else %}
+                <tr><td colspan="5" class="vide">Aucun client{% if recherche %} pour « {{ recherche }} »{% endif %}.</td></tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}

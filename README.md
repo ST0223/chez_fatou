@@ -10,6 +10,11 @@ En ligne : **https://restaurantflex.vercel.app** (espace de gestion : `/admin`).
 - **côté clients** : accueil (histoire, plats signatures, offres, avis choisis, infos pratiques), menu avec photos,
   étoiles, promotions et recherche, commande en ligne avec facture, réservation de table, contacts
   WhatsApp / Facebook / TikTok ;
+- **une commande sans mauvaise surprise** : badge **ouvert / fermé** et **délai estimé**, carte rangée en
+  **plats, boissons et desserts** avec un **plat du jour** et les plats **épuisés aujourd'hui**, **frais de livraison
+  par quartier** annoncés dès le menu, **suivi en direct** (reçue → en cuisine → en route → livrée),
+  « **Recommander la même chose** » (le téléphone se souvient du client), avis **« Commande vérifiée »**
+  et **réponses du restaurant** ;
 - **livraison facile à trouver** : le client peut donner un **point de repère** (« près de la station Total,
   portail bleu ») et **partager sa position GPS** ; la zone est alors choisie toute seule ;
 - **avis libres** : publiés tout de suite, sans relecture (la gestion peut seulement masquer un avis abusif) ;
@@ -18,7 +23,9 @@ En ligne : **https://restaurantflex.vercel.app** (espace de gestion : `/admin`).
 - **côté gestion** (`/admin`, protégé par mot de passe) : tableau de bord, suivi des commandes et des réservations
   avec **alertes** (son, bandeau, notifications), livraisons (carte de Dakar, 5 livreurs avec zones d'intervention
   et position connue, attribution des courses), avis des clients (statistiques, masquage d'un avis abusif, **jusqu'à 5 avis mis à l'accueil**),
-  gestion des plats (photo, note, promotion).
+  gestion des plats (photo, note, promotion, rubrique, épuisé, plat du jour), **écran cuisine** pour tablette avec
+  **ticket 80 mm**, bouton **Pause**, **WhatsApp au client à chaque étape**, **statistiques** de vente,
+  **fiches clients** (historique, repères connus, fidélité) et une **page « mes courses »** pour chaque livreur.
 
 Réalisé avec **Python**, **Flask**, **PostgreSQL** (Neon), HTML / CSS et un peu de JavaScript.
 
@@ -62,7 +69,10 @@ Réalisé avec **Python**, **Flask**, **PostgreSQL** (Neon), HTML / CSS et un pe
    python creer_admin.py
    ```
 
-7. Photos des plats : les envoyer depuis l'espace de gestion (**Plats → Modifier**). Elles sont rangées dans la base
+7. **Base déjà créée** (mise à jour du site) : `python mettre_a_jour_db.py` ajoute les nouvelles colonnes
+   et tables, ainsi que les boissons et desserts de départ, **sans rien effacer**. On peut le relancer sans risque.
+
+8. Photos des plats : les envoyer depuis l'espace de gestion (**Plats → Modifier**). Elles sont rangées dans la base
    Neon, pas dans le dépôt. Sans photo, le plat affiche le logo.
 
 ## Mise en ligne sur Vercel
@@ -106,6 +116,53 @@ Dans la gestion : le repère s'affiche sur chaque livraison, avec un lien **Itin
 Sur la carte des livraisons, le point du client est à sa position exacte. Le bouton WhatsApp à côté du livreur
 lui envoie un message prêt : client, adresse, repère, itinéraire et montant à encaisser.
 
+## Commander : ouverture, délais, frais
+
+Les réglages sont en haut de `app.py` :
+- **`SERVICES`** et **`JOURS_OUVERTS`** : les heures d'ouverture. Le badge « Ouvert · jusqu'à 15h00 » ou
+  « Fermé · ouvre demain à 12h00 » s'affiche sur l'accueil, le menu et la commande. Quand c'est fermé, on peut
+  quand même commander : la commande est préparée à l'ouverture (le client en est prévenu).
+  L'heure utilisée est celle de Dakar (GMT).
+- **`DELAI_EMPORTER`**, **`DELAI_LIVRAISON`** : le délai annoncé quand la cuisine est calme. Il grandit de 5 minutes
+  par tranche de 3 commandes en cuisine.
+- **`FRAIS_PAR_ZONE`**, **`FRAIS_AUTRE_ZONE`**, **`MINIMUM_LIVRAISON`** (3 000 FCFA de plats),
+  **`LIVRAISON_OFFERTE_DES`** (15 000 FCFA) : les frais sont affichés sur le menu, dans la liste des zones et dans
+  le récapitulatif, **avant** de valider. Ils figurent sur la confirmation, le suivi, la facture et le ticket.
+
+**Suivi de la commande** : après la commande, le bouton *Suivre ma commande* ouvre `/suivi/<lien secret>`
+(le même lien que la facture). La page se met à jour toute seule toutes les 20 secondes. En livraison, elle montre
+le livreur et un bouton pour l'appeler ; à la fin, un bouton *Donner mon avis* ouvre le formulaire pré-rempli,
+et l'avis porte le badge **Commande vérifiée**. Pendant 3 heures, l'accueil rappelle la commande en cours.
+
+**Le téléphone se souvient du client** (dans le navigateur, rien n'est envoyé ailleurs) : nom, téléphone, adresse
+et repère sont pré-remplis, et un bouton *Recommander la même chose* remet la dernière commande dans le panier
+(sauf les plats épuisés). Le lien *Ce n'est pas moi* efface ce souvenir.
+
+## Gestion : cuisine, pause, statistiques, clients, livreurs
+
+- **Cuisine** (`/admin/cuisine`) : écran pour tablette, en trois colonnes (Nouvelles · En préparation · Prêtes)
+  avec de gros boutons. Il se recharge toutes les 30 secondes. Une commande en attente depuis plus de 30 minutes passe en rouge.
+  Chaque commande a un bouton **ticket** (impression sur papier de caisse de 80 mm) et un bouton **WhatsApp**.
+  En bas, un clic suffit pour marquer un plat **épuisé** ou le remettre en vente.
+- **Pause** (cuisine ou tableau de bord) : les commandes en ligne sont fermées pendant 30 minutes (`DUREE_PAUSE`).
+  Les clients voient le message sur le site, et le bouton *Reprendre* rouvre les commandes plus tôt.
+- **WhatsApp au client** : sur chaque commande, *Prévenir* ouvre WhatsApp avec un message prêt selon l'étape
+  (reçue, en cuisine, en route avec le livreur, prête, puis merci avec lien vers l'avis).
+- **Plats** : rubrique (plat, boisson, dessert), **Épuisé / Remettre**, et la flamme pour choisir le **plat du jour**
+  (un seul à la fois, mis en avant en haut du menu).
+- **Avis** : *Répondre publiquement*. La réponse s'affiche sous l'avis, sur le site ; il suffit de vider le texte pour la retirer.
+- **Statistiques** (`/admin/statistiques`, sur 7, 30 ou 90 jours) : chiffre d'affaires par jour et par semaine,
+  panier moyen, plats les plus vendus, heures de pointe, livraisons par quartier. Passez la souris sur une colonne
+  pour voir son chiffre ; *Voir le tableau* donne le détail jour par jour.
+- **Clients** (`/admin/clients`) : un client correspond à un numéro de téléphone. Sa fiche montre ses commandes, ses plats préférés,
+  ses **adresses et repères connus** (avec l'itinéraire), ses avis, et sa **fidélité** : Nouveau, Habitué (2 commandes et plus) ou
+  Fidèle (5 et plus), avec un plat offert toutes les 10 commandes (`COMMANDES_POUR_CADEAU`).
+- **Page des livreurs** : dans *Livraisons*, chaque livreur a *Sa page de courses* et *Lui envoyer le lien*
+  (WhatsApp). Sur son téléphone, sans mot de passe (le lien est secret), il voit ses courses avec le client,
+  l'adresse, le repère, les boutons **Itinéraire** et **Appeler**, puis *J'ai la commande, je pars*
+  (le client voit « En route ») et **Livrée et encaissée**, où il note le mode de paiement. Il voit aussi
+  combien d'espèces il doit rendre.
+
 ## Version téléphone et application
 
 Sur téléphone (écran de moins de 860 px), le site prend l'allure d'une application :
@@ -135,7 +192,8 @@ ou réservations. Si oui : un son, un bandeau en bas à droite et un compteur da
 
 ## Tests
 
-Les tests vérifient tout le site (pages, commande, livraison GPS, facture, réservation, avis, gestion, photos, alertes, application)
+Les tests vérifient tout le site (pages, commande, frais, ouverture et pause, suivi, livraison GPS, facture, réservation,
+avis vérifiés, gestion, cuisine, statistiques, clients, page des livreurs, photos, alertes, application)
 sur une base PostgreSQL **de test**, jamais sur Neon.
 
 ```powershell
@@ -153,13 +211,14 @@ Sur GitHub, ils tournent à chaque envoi (onglet **Actions** du dépôt), avec u
 | `app.py` | les pages du site (routes Flask) et les réglages du restaurant (`RESTAURANT`, horaires, créneaux) |
 | `db.py` | la connexion à PostgreSQL (Neon), avec le pilote pg8000 |
 | `init_db.py` | création des tables et des plats de départ (⚠️ remet tout à zéro) |
-| `donnees_depart.py` | les 5 livreurs de départ |
+| `mettre_a_jour_db.py` | mise à jour d'une base existante, sans rien effacer |
+| `donnees_depart.py` | les plats, boissons, desserts et les 5 livreurs de départ |
 | `creer_admin.py` | création du compte de gestion |
-| `templates/` | les pages clients ; `templates/admin/` les pages de gestion ; `_macros.html` les morceaux réutilisables |
+| `templates/` | les pages clients (dont `suivi.html`, et `livreur.html` pour les livreurs) ; `templates/admin/` les pages de gestion (dont `cuisine.html`, `ticket.html`, `statistiques.html`, `clients.html`) ; `_macros.html` les morceaux réutilisables |
 | `public/static/style.css`, `public/static/admin.css` | l'apparence (couleurs dans `:root`) |
 | `public/static/mobile.css` | la version téléphone (barre d'onglets, liste du menu, barre de commande…) |
 | `public/manifest.webmanifest`, `public/sw.js`, `public/static/icons/` | l'application installable |
-| `public/static/site.js` | animations, recherche instantanée, total de commande en direct, installation de l'app |
+| `public/static/site.js` | animations, recherche instantanée, total et frais en direct, « Recommander », suivi en direct, installation de l'app |
 | `public/static/images/logo.svg` | le logo |
 | `public/static/alertes.js` | les alertes de nouvelles commandes et réservations (admin) |
 | `tests/` | les tests automatiques (`conftest.py` prépare la base de test) |
