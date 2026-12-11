@@ -213,6 +213,8 @@ NOMS_JOURS = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dima
 REMISE_MAX = 70                                   # promotion maximale, en %
 NOTE_MIN, NOTE_MAX = 3.0, 5.0                     # les étoiles vont de 3 à 5
 PREFIXE_PHOTO = "photo:"                          # image d'un plat rangée dans la base
+# Les photos sont gardées « pour toujours » par les navigateurs : changer ce numéro force leur rechargement
+VERSION_PHOTOS = 2
 # Formats d'image acceptés : extension → premiers octets du fichier (sa « signature »)
 FORMATS_IMAGE = {
     "jpg": [b"\xff\xd8\xff"],
@@ -1206,7 +1208,7 @@ def photo_plat(id_photo):
 def url_image(chemin):
     """Adresse d'une image de plat : photo rangée dans la base, ou fichier de public/static."""
     if chemin.startswith(PREFIXE_PHOTO):
-        return url_for("photo_plat", id_photo=int(chemin[len(PREFIXE_PHOTO):]))
+        return url_for("photo_plat", id_photo=int(chemin[len(PREFIXE_PHOTO):]), v=VERSION_PHOTOS)
     return url_for("static", filename=chemin)
 
 # ===== Protection des pages =====

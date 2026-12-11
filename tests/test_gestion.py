@@ -63,7 +63,7 @@ def test_photo_de_plat_rangee_dans_la_base(admin):
     plat = requete("SELECT id, image FROM plats WHERE nom = 'Pastels'")[0]
     assert plat["image"].startswith("photo:")
     adresse = "/photos/" + plat["image"].split(":")[1]
-    assert f'src="{adresse}"' in admin.get("/menu").get_data(as_text=True)
+    assert f'src="{adresse}?v=' in admin.get("/menu").get_data(as_text=True)
 
     photo = admin.get(adresse)
     assert photo.status_code == 200 and photo.data == png and photo.mimetype == "image/png"

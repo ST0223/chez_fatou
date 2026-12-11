@@ -27,6 +27,9 @@ curseur.execute("""
         donnees BYTEA NOT NULL
     )
 """)
+# Numéros de départ au hasard : après une remise à zéro, une nouvelle photo ne reprend pas l'adresse
+# d'une ancienne, que les téléphones auraient gardée en mémoire
+curseur.execute("SELECT setval('photos_id_seq', 1000 + floor(random() * 1000000)::int)")
 
 curseur.execute("""
     CREATE TABLE plats (
