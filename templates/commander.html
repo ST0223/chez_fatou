@@ -10,7 +10,7 @@
         <h1 class="entree" style="--delai: .1s">Commander</h1>
         <p class="entree etat-commande" style="--delai: .2s">
             {{ badge_ouverture(etat) }}
-            {% if not etat.pause %}
+            {% if etat.ouvert and not etat.pause %}
                 <span class="delai-annonce" data-delai
                       data-delai-emporter="{{ delais.emporter[0] }}–{{ delais.emporter[1] }} min"
                       data-delai-livraison="{{ delais.livraison[0] }}–{{ delais.livraison[1] }} min">
@@ -29,11 +29,11 @@
             {% for erreur in erreurs %}<p class="message erreur">{{ erreur }}</p>{% endfor %}
 
             {% if etat.pause %}
-                <p class="message attention">{{ icone("pause", 18) }} Notre cuisine est débordée : les commandes en ligne reprennent à
-                    <strong>{{ etat.pause.hour }}h{{ '%02d'|format(etat.pause.minute) }}</strong>. Vous pouvez préparer votre panier en attendant.</p>
+                <p class="message attention">{{ icone("pause", 18) }} <span>Notre cuisine est débordée : les commandes en ligne reprennent à
+                    <strong>{{ etat.pause.hour }}h{{ '%02d'|format(etat.pause.minute) }}</strong>. Vous pouvez préparer votre panier en attendant.</span></p>
             {% elif not etat.ouvert %}
-                <p class="message attention">{{ icone("horloge", 18) }} Nous sommes fermés pour le moment.
-                    Vous pouvez commander dès maintenant : votre commande sera préparée <strong>{{ etat.reouverture }}</strong>, à l'ouverture.</p>
+                <p class="message attention">{{ icone("horloge", 18) }} <span>Nous sommes fermés pour le moment.
+                    Vous pouvez commander dès maintenant : votre commande sera préparée <strong>{{ etat.reouverture }}</strong>, à l'ouverture.</span></p>
             {% endif %}
 
             {# Client déjà venu sur ce téléphone : rempli par site.js depuis la mémoire du navigateur #}

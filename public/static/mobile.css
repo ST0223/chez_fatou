@@ -110,7 +110,8 @@ html { -webkit-text-size-adjust: 100%; }
     .barre-validation-total span { display: block; font-size: 0.78rem; color: rgba(255, 255, 255, 0.7); }
     .barre-validation-total strong { font-size: 1.25rem; color: var(--blanc); white-space: nowrap; }
     .barre-validation .bouton { padding-inline: 1.5rem; }
-    .compteur-bouton { width: 40px; height: 40px; }
+    .compteur-bouton { width: 38px; height: 38px; }
+    .js .compteur input { width: 1.8rem; }
 
     /* ----- Proposition d'installer l'application ----- */
     .installer-app {

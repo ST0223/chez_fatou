@@ -727,10 +727,17 @@ em { font-style: italic; color: var(--or-fonce); }
     .recherche button { display: none; }
     .chiffres-cles { gap: 1.2rem; }
     .parcours li { grid-template-columns: 1fr; gap: 0.1rem; }
-    .ligne-commande { grid-template-columns: 52px 1fr; }
-    .ligne-photo { width: 52px; height: 52px; }
-    .compteur { grid-column: 1 / -1; justify-self: end; }
+    /* Téléphone : photo, nom et compteur restent sur une seule ligne (liste plus courte à parcourir) */
+    .ligne-commande { grid-template-columns: 48px 1fr auto; gap: 0.7rem; }
+    .ligne-photo { width: 48px; height: 48px; border-radius: 12px; }
+    .ligne-texte { min-width: 0; }
+    .ligne-texte label { font-size: 0.98rem; }
     .whatsapp-flottant { width: 54px; height: 54px; right: 16px; bottom: 16px; }
+}
+/* Très petits écrans : le compteur passe sous le nom */
+@media (max-width: 340px) {
+    .ligne-commande { grid-template-columns: 48px 1fr; }
+    .compteur { grid-column: 1 / -1; justify-self: end; }
 }
 
 /* Accessibilité : pas d'animation pour ceux qui ont demandé à les réduire */
