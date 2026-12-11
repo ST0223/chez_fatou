@@ -246,3 +246,39 @@ def test_page_livreur(admin):
 def test_lien_de_la_page_livreur_dans_la_gestion(admin):
     html = admin.get("/admin/livraisons").get_data(as_text=True)
     assert f"/livreur/{jeton_livreur(1)}" in html and "Lui envoyer le lien" in html
+
+
+# ----- Position du livreur en direct -----
+
+def test_position_du_livreur_en_direct(admin, monkeypatch):
+    livrer(admin, quantite_1="2", latitude="14.7100", longitude="-17.4700")
+    commande = derniere_commande()
+    admin.post(f"/admin/commandes/{commande['id']}/livreur", data={"livreur_id": "2"})
+    jeton = jeton_livreur(2)
+    adresse = f"/livreur/{jeton}/position"
+    position = {"latitude": 14.6900, "longitude": -17.4500}
+
+    # Pas encore en route : sa position n'est pas enregistrée
+    assert admin.post(adresse, json=position).status_code == 409
+    assert "data-partage-position" not in admin.get(f"/livreur/{jeton}").get_data(as_text=True)
+
+    admin.post(f"/livreur/{jeton}/courses/{commande['id']}", data={"action": "en_route"})
+    assert "data-partage-position" in admin.get(f"/livreur/{jeton}").get_data(as_text=True)
+    assert admin.post(adresse, json={"latitude": 48.85, "longitude": 2.35}).status_code == 400   # Paris
+    assert admin.post(adresse, json={"latitude": None, "longitude": "x"}).status_code == 400
+    assert admin.post("/livreur/" + "0" * 32 + "/position", json=position).status_code == 404
+    assert admin.post(adresse, json=position).status_code == 200
+
+    # Le client voit le livreur sur sa carte, avec la distance jusqu'à chez lui
+    suivi = f"/suivi/{commande['jeton_facture']}"
+    etat = admin.get(suivi + "/etat").get_json()
+    assert etat["livreur"]["lat"] == 14.69 and etat["livreur"]["km"] > 0
+    html = admin.get(suivi).get_data(as_text=True)
+    assert 'id="carte-suivi"' in html and "de chez vous" in html
+    assert "GPS en direct" in admin.get("/admin/livraisons").get_data(as_text=True)
+
+    # Plus de nouvelles depuis 6 minutes : la position n'est plus montrée
+    plus_tard = application.maintenant() + application.POSITION_FRAICHE + application.timedelta(minutes=1)
+    monkeypatch.setattr(application, "maintenant", lambda: plus_tard)
+    assert admin.get(suivi + "/etat").get_json()["livreur"] is None
+    assert "dès que son téléphone partagera" in admin.get(suivi).get_data(as_text=True)

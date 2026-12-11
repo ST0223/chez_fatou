@@ -164,6 +164,11 @@ et repère sont pré-remplis, et un bouton *Recommander la même chose* remet la
   l'adresse, le repère, les boutons **Itinéraire** et **Appeler**, puis *J'ai la commande, je pars*
   (le client voit « En route ») et **Livrée et encaissée**, où il note le mode de paiement. Il voit aussi
   combien d'espèces il doit rendre.
+- **Livreur en direct (GPS)** : dès qu'une de ses courses est « en route », sa page demande la localisation et
+  envoie sa position toutes les 20 s (seulement pendant une course en route). Le client voit sur sa page de suivi
+  une **carte** avec le livreur qui avance et la distance jusqu'à chez lui ; la carte des *Livraisons* le montre
+  aussi, marqué *GPS en direct*. Sans nouvelle depuis 5 minutes (`POSITION_FRAICHE`), la position n'est plus
+  affichée. Le téléphone doit garder la page ouverte (écran allumé) : un navigateur n'envoie rien en veille.
 
 ## Version téléphone et application
 

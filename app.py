@@ -65,6 +65,9 @@ RESTAURANT = {
 POSITION_RESTAURANT = (14.6680, -17.4370)
 # Positions GPS acceptées pour une livraison : la région de Dakar (au-delà, on garde l'adresse et le repère seuls)
 REGION_LIVRAISON = {"lat": (14.55, 14.95), "lng": (-17.60, -17.10)}
+# Position d'un livreur en direct : son téléphone l'envoie toutes les 20 s pendant une course ;
+# au-delà de 5 minutes sans nouvelle, on ne l'affiche plus (téléphone en veille, plus de réseau...)
+POSITION_FRAICHE = timedelta(minutes=5)
 
 # Les zones de livraison : nom → (latitude, longitude) approximatives, pour la carte
 ZONES = {
@@ -1147,6 +1150,32 @@ def lire_commandes_du_livreur(id_livreur):
     connexion.close()
     return commandes, {"livrees": int(bilan["livrees"]), "especes": int(bilan["especes"])}
 
+def enregistrer_position_livreur(id_livreur, latitude, longitude):
+    connexion = connecter()
+    curseur = connexion.cursor()
+    curseur.execute("UPDATE livreurs SET latitude = %s, longitude = %s, position_maj = %s WHERE id = %s",
+                    (latitude, longitude, maintenant(), id_livreur))
+    connexion.commit()
+    connexion.close()
+
+def position_en_direct(livreur):
+    """La position GPS récente d'un livreur ({lat, lng, secondes}), ou None si trop ancienne ou absente."""
+    if not livreur or livreur.get("latitude") is None or livreur.get("position_maj") is None:
+        return None
+    age = maintenant() - livreur["position_maj"]
+    if age > POSITION_FRAICHE:
+        return None
+    return {"lat": livreur["latitude"], "lng": livreur["longitude"], "secondes": max(0, int(age.total_seconds()))}
+
+def destination_commande(commande):
+    """Où va la commande : la position GPS du client, sinon le centre de son quartier (ou None)."""
+    if commande.get("latitude") is not None:
+        return {"lat": commande["latitude"], "lng": commande["longitude"], "precise": True}
+    if commande.get("zone") in ZONES:
+        latitude, longitude = ZONES[commande["zone"]]
+        return {"lat": latitude, "lng": longitude, "precise": False}
+    return None
+
 def lire_utilisateur(identifiant):
     connexion = connecter()
     curseur = connexion.cursor(dictionary=True)
@@ -1282,7 +1311,7 @@ def lire_position(formulaire):
     try:
         latitude = float(formulaire.get("latitude", ""))
         longitude = float(formulaire.get("longitude", ""))
-    except ValueError:
+    except (TypeError, ValueError):
         return None, None
     if not (REGION_LIVRAISON["lat"][0] <= latitude <= REGION_LIVRAISON["lat"][1]
             and REGION_LIVRAISON["lng"][0] <= longitude <= REGION_LIVRAISON["lng"][1]):
@@ -1591,8 +1620,13 @@ def etat_du_suivi(commande):
     delai = None
     if commande["statut"] in ("nouvelle", "en_preparation"):
         delai = delai_estime(commande["mode"], compter_en_cuisine())
+    # En route : la position du livreur en direct (si son téléphone la partage), et la destination
+    en_direct = position_en_direct(livreur)
+    destination = destination_commande(commande) if livreur else None
+    if en_direct and destination:
+        en_direct["km"] = round(distance_km((en_direct["lat"], en_direct["lng"]), (destination["lat"], destination["lng"])), 1)
     return {"etapes": etapes, "rang": rang, "libelle": etapes[rang][1], "statut": commande["statut"],
-            "livreur": livreur, "delai": delai}
+            "livreur": livreur, "delai": delai, "en_direct": en_direct, "destination": destination}
 
 @app.route("/suivi/<jeton>")
 def suivi_commande(jeton):
@@ -1602,7 +1636,12 @@ def suivi_commande(jeton):
     commande, lignes = lire_commande(jeton=jeton)
     if commande is None:
         abort(404)
-    return render_template("suivi.html", commande=commande, lignes=lignes, suivi=etat_du_suivi(commande),
+    suivi = etat_du_suivi(commande)
+    carte = None
+    if suivi["destination"]:
+        carte = {"restaurant": {"lat": POSITION_RESTAURANT[0], "lng": POSITION_RESTAURANT[1]},
+                 "destination": suivi["destination"], "livreur": suivi["en_direct"]}
+    return render_template("suivi.html", commande=commande, lignes=lignes, suivi=suivi, carte=carte,
                            etat=etat_ouverture())
 
 @app.route("/suivi/<jeton>/etat")
@@ -1613,7 +1652,8 @@ def suivi_commande_etat(jeton):
     commande, _ = lire_commande(jeton=jeton)
     if commande is None:
         abort(404)
-    reponse = jsonify(statut=commande["statut"], payee=bool(commande["payee"]))
+    reponse = jsonify(statut=commande["statut"], payee=bool(commande["payee"]),
+                      livreur=etat_du_suivi(commande)["en_direct"])
     reponse.headers["Cache-Control"] = "no-store"
     return reponse
 
@@ -1867,11 +1907,17 @@ def livraisons():
     # Les points de la carte. Un petit décalage par livreur évite que deux points se superposent.
     points_livreurs = []
     for numero, livreur in enumerate(livreurs):
-        latitude, longitude = ZONES.get(livreur["position"], POSITION_RESTAURANT)
+        en_direct = position_en_direct(livreur)
+        livreur["en_direct"] = en_direct
+        if en_direct:
+            latitude, longitude = en_direct["lat"], en_direct["lng"]
+        else:
+            latitude, longitude = ZONES.get(livreur["position"], POSITION_RESTAURANT)
+            latitude, longitude = latitude + 0.0025 * (numero % 3 - 1), longitude + 0.0025 * (numero % 2)
         points_livreurs.append({
             "nom": livreur["nom"], "etat": livreur["etat"], "position": livreur["position"],
-            "vehicule": livreur["vehicule"], "lat": latitude + 0.0025 * (numero % 3 - 1),
-            "lng": longitude + 0.0025 * (numero % 2),
+            "vehicule": livreur["vehicule"], "lat": latitude, "lng": longitude,
+            "en_direct": en_direct["secondes"] if en_direct else None,
         })
     # Position exacte si le client l'a partagée, sinon le centre de sa zone (légèrement décalé)
     points_clients = []
@@ -2165,7 +2211,24 @@ def page_livreur(jeton):
     if livreur is None:
         abort(404)
     courses, bilan = lire_commandes_du_livreur(livreur["id"])
-    return render_template("livreur.html", livreur=livreur, courses=courses, bilan=bilan)
+    en_route = any(course["statut"] == "prete" for course in courses)
+    return render_template("livreur.html", livreur=livreur, courses=courses, bilan=bilan, en_route=en_route)
+
+@app.route("/livreur/<jeton>/position", methods=["POST"])
+def position_livreur(jeton):
+    """Envoyée par le téléphone du livreur pendant qu'il est en route : sa position GPS."""
+    livreur = lire_livreur_par_jeton(jeton)
+    if livreur is None:
+        abort(404)
+    courses, _ = lire_commandes_du_livreur(livreur["id"])
+    # On ne garde sa position que pendant une course « en route » : jamais en dehors du travail
+    if not any(course["statut"] == "prete" for course in courses):
+        return jsonify(ok=False, raison="aucune course en route"), 409
+    latitude, longitude = lire_position(request.get_json(silent=True) or request.form)
+    if latitude is None:
+        return jsonify(ok=False, raison="position hors de la région de Dakar"), 400
+    enregistrer_position_livreur(livreur["id"], latitude, longitude)
+    return jsonify(ok=True)
 
 @app.route("/livreur/<jeton>/courses/<int:id_commande>", methods=["POST"])
 def action_livreur(jeton, id_commande):

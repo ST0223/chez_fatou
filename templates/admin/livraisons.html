@@ -32,7 +32,7 @@
         <div id="carte-livraisons" class="carte-livraisons" role="img" aria-label="Carte des livreurs et des livraisons en cours"></div>
         {# Les données de la carte, au format JSON, lues par site.js #}
         <script id="donnees-carte" type="application/json">{{ carte|tojson }}</script>
-        <p class="discret petit">Positions connues à partir du dernier quartier signalé par chaque livreur.</p>
+        <p class="discret petit">Livreur en route : sa position GPS en direct, envoyée par son téléphone. Sinon : le dernier quartier qu’il a signalé.</p>
     </section>
 
     <section class="panneau apparition" style="--delai: .1s">
@@ -65,6 +65,7 @@
                 <div>
                     <strong>{{ livreur.nom }}</strong>
                     <span class="discret petit">{{ livreur.vehicule }}</span>
+                    {% if livreur.en_direct %}<span class="en-direct">GPS en direct</span>{% endif %}
                 </div>
                 <span class="badge etat-{{ livreur.etat }}">
                     {% if livreur.etat == "libre" %}Libre{% elif livreur.etat == "course" %}{{ livreur.courses }} course{% if livreur.courses > 1 %}s{% endif %}{% else %}En pause{% endif %}

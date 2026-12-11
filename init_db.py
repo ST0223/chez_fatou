@@ -55,7 +55,10 @@ curseur.execute("""
         zones VARCHAR(255) NOT NULL,
         position VARCHAR(60) NOT NULL,
         disponible BOOLEAN NOT NULL DEFAULT TRUE,
-        jeton CHAR(32) NOT NULL UNIQUE DEFAULT md5(random()::text)   -- lien secret de sa page « mes courses »
+        jeton CHAR(32) NOT NULL UNIQUE DEFAULT md5(random()::text),  -- lien secret de sa page « mes courses »
+        latitude DOUBLE PRECISION,            -- position en direct, envoyée par son téléphone pendant une course
+        longitude DOUBLE PRECISION,
+        position_maj TIMESTAMP                -- quand cette position a été reçue
     )
 """)
 

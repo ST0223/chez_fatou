@@ -25,6 +25,15 @@
     <main class="livreur-contenu">
         {% for message in get_flashed_messages() %}<p class="message succes">{{ message }}</p>{% endfor %}
 
+        {# En route : le téléphone envoie sa position, que le client voit sur sa page de suivi #}
+        {% if en_route %}
+            <p class="partage-position" data-partage-position="{{ url_for('position_livreur', jeton=livreur.jeton) }}"
+               data-csrf="{{ csrf_token() }}" role="status">
+                {{ icone("lieu", 18) }}
+                <span data-partage-texte>Position : activation… Acceptez la demande de localisation.</span>
+            </p>
+        {% endif %}
+
         <p class="livreur-bilan">
             <span><strong>{{ courses|length }}</strong> course{% if courses|length > 1 %}s{% endif %} en cours</span>
             <span><strong>{{ bilan.livrees }}</strong> livrée{% if bilan.livrees > 1 %}s{% endif %} aujourd'hui</span>
@@ -82,5 +91,6 @@
             <p class="vide vide-large">{{ icone("check", 26) }} Aucune course pour le moment. Cette page se met à jour toute seule.</p>
         {% endfor %}
     </main>
+    <script src="{{ url_for('static', filename='site.js') }}" defer></script>
 </body>
 </html>

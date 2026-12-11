@@ -461,21 +461,141 @@
     const pageSuivi = document.querySelector("[data-suivi]");
     if (pageSuivi && window.fetch) {
         const statutActuel = pageSuivi.dataset.statut;
+        const carteLivreur = suiviSurCarte();   // la carte du livreur en route (ou null)
         if (statutActuel === "livree") {
             try { localStorage.removeItem("fatou-suivi"); } catch (e) { /* rien */ }
         } else {
+            // Livreur en route : on regarde plus souvent, pour le voir avancer
             setInterval(function () {
                 if (document.hidden) return;
                 fetch(pageSuivi.dataset.suivi, { cache: "no-store" })
                     .then(function (reponse) { return reponse.ok ? reponse.json() : null; })
                     .then(function (donnees) {
-                        if (donnees && donnees.statut !== statutActuel) {
+                        if (!donnees) return;
+                        if (donnees.statut !== statutActuel) {
                             if (navigator.vibrate) navigator.vibrate(200);
                             location.reload();
+                        } else if (carteLivreur) {
+                            carteLivreur(donnees.livreur);
                         }
                     })
                     .catch(function () { /* pas de réseau : on réessaiera */ });
-            }, 20000);
+            }, carteLivreur ? 10000 : 20000);
+        }
+    }
+
+    // La carte du suivi : le restaurant, l'adresse du client et le livreur, qui avance en direct
+    function suiviSurCarte() {
+        const zone = document.getElementById("carte-suivi");
+        const source = document.getElementById("donnees-carte-suivi");
+        if (!zone || !source || !window.L) return null;
+        const donnees = JSON.parse(source.textContent);
+        const prenom = pageSuivi.dataset.livreurPrenom || "Le livreur";
+        const texte = document.querySelector("[data-suivi-position]");
+
+        const carte = L.map(zone, { scrollWheelZoom: false, zoomControl: false, attributionControl: true });
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+            maxZoom: 18, attribution: "© OpenStreetMap",
+        }).addTo(carte);
+
+        const resto = donnees.restaurant, arrivee = donnees.destination;
+        L.circleMarker([resto.lat, resto.lng], { radius: 8, color: "#14213d", weight: 2, fillColor: "#c8963e", fillOpacity: 1 })
+            .bindTooltip("Chez Fatou").addTo(carte);
+        L.circleMarker([arrivee.lat, arrivee.lng], { radius: 9, color: "#ffffff", weight: 3, fillColor: "#b8412a", fillOpacity: 1 })
+            .bindTooltip(arrivee.precise ? "Chez vous" : "Votre quartier").addTo(carte);
+
+        const icone = L.divIcon({ className: "point-livreur", html: "<span></span>", iconSize: [22, 22], iconAnchor: [11, 11] });
+        let marqueur = null;
+
+        function distanceKm(a, b) {
+            const rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+            const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+            return 6371 * 2 * Math.asin(Math.sqrt(h));
+        }
+
+        function placer(livreur, recentrer) {
+            if (!livreur) {
+                if (marqueur) { marqueur.remove(); marqueur = null; }
+                if (texte) texte.textContent = "📍 Vous verrez " + prenom + " sur la carte dès que son téléphone partagera sa position.";
+            } else {
+                const point = [livreur.lat, livreur.lng];
+                if (marqueur) marqueur.setLatLng(point);
+                else marqueur = L.marker(point, { icon: icone, zIndexOffset: 1000 }).bindTooltip(prenom).addTo(carte);
+                const km = distanceKm(livreur, arrivee);
+                if (texte) {
+                    texte.textContent = "";
+                    texte.append("📍 " + prenom + (km < 0.3 ? " arrive : tout près de chez vous !" : " est à environ "));
+                    if (km >= 0.3) {
+                        const gras = document.createElement("strong");
+                        gras.textContent = km.toFixed(1).replace(".", ",") + " km";
+                        texte.append(gras, " de chez vous.");
+                    }
+                }
+            }
+            // Cadrage : le livreur et le client (sinon le restaurant et le client)
+            if (recentrer || (livreur && !carte.getBounds().contains([livreur.lat, livreur.lng]))) {
+                const depart = livreur || resto;
+                carte.fitBounds([[depart.lat, depart.lng], [arrivee.lat, arrivee.lng]], { padding: [34, 34], maxZoom: 16 });
+            }
+        }
+        placer(donnees.livreur, true);
+        let aEteVu = Boolean(donnees.livreur);
+        return function (livreur) {
+            // On recadre quand le livreur apparaît ou sort de la carte, pas à chaque mouvement
+            placer(livreur, Boolean(livreur) && !aEteVu);
+            if (livreur) aEteVu = true;
+        };
+    }
+
+    // ----- 5 ter. Page du livreur : son téléphone partage sa position pendant qu'il est en route -----
+    const partagePosition = document.querySelector("[data-partage-position]");
+    if (partagePosition && window.fetch) {
+        const etat = partagePosition.querySelector("[data-partage-texte]");
+        let derniere = null;      // la dernière position donnée par le GPS
+        let envoiEnCours = false;
+
+        function dire(classe, message) {
+            partagePosition.className = "partage-position " + classe;
+            etat.textContent = message;
+        }
+
+        if (!("geolocation" in navigator)) {
+            dire("erreur", "Ce téléphone ne sait pas donner sa position : le client ne vous verra pas sur la carte.");
+        } else {
+            // On envoie la dernière position connue toutes les 20 secondes (ça ménage la batterie et le forfait),
+            // et tout de suite la première fois
+            function envoyer() {
+                if (!derniere || envoiEnCours) return;
+                envoiEnCours = true;
+                fetch(partagePosition.dataset.partagePosition, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-CSRFToken": partagePosition.dataset.csrf },
+                    body: JSON.stringify({ latitude: derniere.latitude, longitude: derniere.longitude }),
+                })
+                    .then(function (reponse) {
+                        if (reponse.ok) {
+                            const heure = new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+                            dire("actif", "Position partagée avec le client · envoyée à " + heure);
+                        } else if (reponse.status === 400) {
+                            dire("erreur", "Position hors de la région de Dakar : elle n'est pas partagée.");
+                        } else {
+                            dire("erreur", "Position non envoyée (" + reponse.status + "). Nouvel essai dans 20 s.");
+                        }
+                    })
+                    .catch(function () { dire("erreur", "Pas de réseau : nouvel essai dans 20 s."); })
+                    .finally(function () { envoiEnCours = false; });
+            }
+            setInterval(envoyer, 20000);
+
+            navigator.geolocation.watchPosition(function (position) {
+                const premiere = derniere === null;
+                derniere = { latitude: position.coords.latitude, longitude: position.coords.longitude };
+                if (premiere) envoyer();
+            }, function (erreur) {
+                dire("erreur", erreur.code === 1
+                    ? "Localisation refusée : autorisez-la pour ce site dans les réglages du navigateur, pour que le client vous voie arriver."
+                    : "Position introuvable pour le moment (GPS activé ?).");
+            }, { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
         }
     }
 
@@ -525,7 +645,10 @@
         donnees.livreurs.forEach(function (livreur) {
             L.circleMarker([livreur.lat, livreur.lng], {
                 radius: 9, color: "#ffffff", weight: 2, fillColor: couleurs[livreur.etat], fillOpacity: 1,
-            }).bindPopup(bulle(livreur.nom, [livreur.vehicule + " · " + libelles[livreur.etat], "Position : " + livreur.position]))
+            }).bindPopup(bulle(livreur.nom, [livreur.vehicule + " · " + libelles[livreur.etat],
+                                             livreur.en_direct !== null
+                                                 ? "📍 GPS en direct (il y a " + (livreur.en_direct < 60 ? livreur.en_direct + " s" : Math.round(livreur.en_direct / 60) + " min") + ")"
+                                                 : "Position : " + livreur.position]))
               .bindTooltip(livreur.nom).addTo(carte);
             points.push([livreur.lat, livreur.lng]);
         });

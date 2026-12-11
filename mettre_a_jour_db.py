@@ -16,6 +16,10 @@ ETAPES = [
     # Les livreurs : lien secret de leur page « mes courses » (un jeton différent par livreur)
     "ALTER TABLE livreurs ADD COLUMN IF NOT EXISTS jeton CHAR(32) NOT NULL DEFAULT md5(random()::text)",
     "CREATE UNIQUE INDEX IF NOT EXISTS livreurs_jeton_unique ON livreurs (jeton)",
+    # Les livreurs : position en direct pendant une course (envoyée par leur téléphone)
+    "ALTER TABLE livreurs ADD COLUMN IF NOT EXISTS latitude DOUBLE PRECISION",
+    "ALTER TABLE livreurs ADD COLUMN IF NOT EXISTS longitude DOUBLE PRECISION",
+    "ALTER TABLE livreurs ADD COLUMN IF NOT EXISTS position_maj TIMESTAMP",
     # Les avis : commande vérifiée et réponse du restaurant
     "ALTER TABLE avis ADD COLUMN IF NOT EXISTS commande_id INT REFERENCES commandes(id) ON DELETE SET NULL",
     "ALTER TABLE avis ADD COLUMN IF NOT EXISTS reponse VARCHAR(500)",

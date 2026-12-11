@@ -4,7 +4,7 @@
    - CSS, JS, icônes, polices : servis depuis le téléphone, mis à jour en arrière-plan.
    - Photos des plats : gardées sur le téléphone (elles ne changent jamais).
    - Espace de gestion, formulaires (POST), factures, suivi, livreurs : jamais mis en cache. */
-const VERSION = "chez-fatou-v4";
+const VERSION = "chez-fatou-v5";
 const PAGE_HORS_LIGNE = "/hors-ligne";
 const A_PRECHARGER = [PAGE_HORS_LIGNE, "/static/style.css", "/static/mobile.css", "/static/site.js",
                       "/static/images/logo.svg", "/static/icons/icon-192.png"];

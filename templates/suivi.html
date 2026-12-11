@@ -3,11 +3,20 @@
 
 {% block titre %}Suivi de la commande n°{{ commande.id }} · {{ restaurant.nom }}{% endblock %}
 
+{% block tete %}
+    {% if carte %}
+    {# Leaflet : la carte (gratuite, fond OpenStreetMap) qui montre le livreur en route #}
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+    {% endif %}
+{% endblock %}
+
 {% block contenu %}
 <section class="section">
     <div class="conteneur conteneur-etroit">
         <div class="carte-suivi apparition" data-suivi="{{ url_for('suivi_commande_etat', jeton=commande.jeton_facture) }}"
-             data-statut="{{ commande.statut }}">
+             data-statut="{{ commande.statut }}"
+             data-livreur-prenom="{{ suivi.livreur.nom.split()[0] if suivi.livreur else '' }}">
             <p class="surtitre">Commande n°{{ commande.id }} · {{ commande.date_commande.strftime("%d/%m à %H:%M") }}</p>
             <h1>
                 {% if suivi.statut == "livree" %}Bon appétit {{ commande.nom_client.split()[0] }} !
@@ -37,6 +46,18 @@
                 {% elif suivi.statut == "prete" and commande.mode == "livraison" %}
                     <p>{{ icone("livraison", 18) }} Votre commande est en route
                         {% if suivi.livreur %}avec <strong>{{ suivi.livreur.nom }}</strong>.{% else %}.{% endif %}</p>
+                    {% if carte %}
+                        <div class="suivi-carte" id="carte-suivi" role="img"
+                             aria-label="Carte : le livreur, le restaurant et votre adresse"></div>
+                        <script id="donnees-carte-suivi" type="application/json">{{ carte|tojson }}</script>
+                        <p class="suivi-position" data-suivi-position>
+                            {% if suivi.en_direct %}
+                                {{ icone("lieu", 16) }} {{ suivi.livreur.nom.split()[0] }} est à environ <strong>{{ suivi.en_direct.km|string|replace(".", ",") }} km</strong> de chez vous.
+                            {% else %}
+                                {{ icone("lieu", 16) }} Vous verrez {{ suivi.livreur.nom.split()[0] }} sur la carte dès que son téléphone partagera sa position.
+                            {% endif %}
+                        </p>
+                    {% endif %}
                     {% if suivi.livreur %}
                         <a class="bouton bouton-petit" href="tel:{{ suivi.livreur.telephone }}">{{ icone("telephone", 16) }} Appeler {{ suivi.livreur.nom.split()[0] }}</a>
                     {% endif %}
